@@ -97,7 +97,12 @@ class Drag {
     window.addEventListener('touchmove', this.onTouchMove, { passive: false });
     window.addEventListener('keydown', this.onKey);
     // A finger drags after a hold; drawing a new block with a finger is a tap instead.
-    if (this.touch && spec.mode !== 'create') this.holdTimer = setTimeout(() => this.start(), HOLD_MS);
+    if (this.touch && spec.mode !== 'create' && !this.tapOnly()) this.holdTimer = setTimeout(() => this.start(), HOLD_MS);
+  }
+
+  /** A press on what can't be moved (a meeting of the work calendar, the tail of yesterday's block) is only a tap. */
+  private tapOnly(): boolean {
+    return this.spec?.mode === 'move' && !this.spec.item;
   }
 
   private start(): void {
@@ -119,7 +124,10 @@ class Drag {
       if (this.touch) {
         // Moving before the hold: the finger scrolls.
         if (dist > 8) this.end();
-      } else if (dist > 4) this.start();
+      } else if (dist > 4) {
+        if (this.tapOnly()) this.end();
+        else this.start();
+      }
       return;
     }
     this.update();

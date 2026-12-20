@@ -8,8 +8,8 @@
   import { ui } from '../lib/ui.svelte';
 
   const m = $derived(app.model);
-  // The work calendar shows up here once it is connected.
-  const visible = $derived(m.categories.filter((c) => c.id !== WORK_CALENDAR));
+  // The work calendar shows up here once the script has brought its meetings.
+  const visible = $derived(m.categories.filter((c) => c.id !== WORK_CALENDAR || m.work.length));
   const groups = $derived.by(() => {
     const out: { name: string; cats: Category[] }[] = [];
     for (const c of visible.filter((c) => !c.archived)) {

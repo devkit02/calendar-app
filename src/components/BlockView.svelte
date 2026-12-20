@@ -16,14 +16,15 @@
   const color = $derived(colorOf(app.model, item.category));
   const height = $derived(Math.max(block.end - block.start, 20) * ppm);
   // A planned block whose time has passed and that nobody marked yet.
-  const unmarked = $derived(item.status === '' && hasEnded(item, app.now));
+  const unmarked = $derived(item.status === '' && !item.work && hasEnded(item, app.now));
   const compact = $derived(height < 34);
   const time = $derived(item.start === item.end ? item.start : `${item.start}–${item.end}`);
   const dragged = $derived(!!drag.active?.item && itemKey(drag.active.item) === itemKey(item));
 
   function down(e: PointerEvent) {
     if ((e.target as HTMLElement).closest('.mark')) return;
-    if (block.fromPrev) {
+    // A meeting of the work calendar and the tail of yesterday's block are only opened.
+    if (block.fromPrev || item.work) {
       drag.press(e, { mode: 'move', onTap: () => ui.openItem(item) });
       return;
     }
@@ -51,6 +52,8 @@
   class:done={item.status === 'done'}
   class:skipped={item.status === 'skipped'}
   class:unmarked
+  class:work={!!item.work}
+  class:tentative={item.work === 'maybe' || item.work === 'invited'}
   class:compact
   class:dragged
   class:from-prev={block.fromPrev}
@@ -68,7 +71,7 @@
     <span class="title">{item.title}</span>
     {#if !compact}<span class="time">{time}{#if item.at} · встреча {item.at}{/if}</span>{/if}
   </div>
-  {#if !block.fromPrev && item.status !== 'skipped'}
+  {#if !block.fromPrev && !item.work && item.status !== 'skipped'}
     <button class="mark" aria-label={item.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={mark}>
       {#if item.status === 'done'}<Icon name="check" size={compact ? 11 : 13} stroke={3} />{/if}
     </button>
@@ -119,6 +122,15 @@
   }
   .block.skipped {
     opacity: 0.45;
+  }
+  /* Meetings of the work calendar can't be stretched; those I haven't accepted are outlined. */
+  .block.work::after {
+    display: none;
+  }
+  .block.tentative {
+    background: color-mix(in srgb, var(--c) 12%, var(--surface));
+    border: 1.5px dashed color-mix(in srgb, var(--c) 80%, var(--text));
+    border-left: 3px solid var(--c);
   }
   .block.skipped .title {
     text-decoration: line-through;

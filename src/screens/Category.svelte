@@ -1,10 +1,11 @@
 <script lang="ts">
   // One category as a list: what has no date yet, what is planned, its repeats and what is done.
+  // The work calendar shows its meetings instead: the coming ones and the past ones, only to look at.
 
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
   import { addToList, blockMinutes, setStatus } from '../lib/actions';
-  import { categoryName, virtualItem, type Item, type Series } from '../lib/model';
+  import { categoryName, virtualItem, WORK_CALENDAR, type Item, type Series } from '../lib/model';
   import { describeRule, occursOn } from '../lib/rrule';
   import { app } from '../lib/store.svelte';
   import { addDays, fmtDuration, fmtShort, isoWeek, mondayOf } from '../lib/time';
@@ -14,18 +15,23 @@
 
   const m = $derived(app.model);
   const cat = $derived(m.catById.get(id));
+  const work = $derived(id === WORK_CALENDAR);
   const list = $derived(m.undated.filter((i) => i.category === id && i.status === ''));
   // Planned: not done yet, from two months back (older ones are history nobody marked).
   const planned = $derived(
-    m.dated
-      .filter((i) => i.category === id && i.status === '' && i.date >= addDays(app.today, -60))
-      .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
+    work
+      ? m.work.filter((i) => i.date >= app.today)
+      : m.dated
+          .filter((i) => i.category === id && i.status === '' && i.date >= addDays(app.today, -60))
+          .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)),
   );
   const series = $derived(m.series.filter((s) => s.category === id && (!s.until || s.until >= app.today)));
+  // Done; for the work calendar, the meetings that were and that I went to.
   const done = $derived(
-    m.dated
-      .filter((i) => i.category === id && i.status === 'done')
-      .sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start)),
+    (work
+      ? m.work.filter((i) => i.date < app.today && i.work === 'accepted')
+      : m.dated.filter((i) => i.category === id && i.status === 'done')
+    ).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start)),
   );
   let shown = $state(30);
   let draft = $state('');
@@ -69,7 +75,18 @@
 
   function when(i: Item): string {
     const day = i.date === app.today ? 'сегодня' : fmtShort(i.date);
-    return i.start ? `${day}, ${i.start}–${i.end}` : day;
+    if (i.start) return `${day}, ${i.start}–${i.end}`;
+    return i.days > 1 ? `${day} – ${fmtShort(addDays(i.date, i.days - 1))}` : day;
+  }
+
+  /** The line under a title: when, and what else matters about it. */
+  function meta(i: Item): string {
+    const out = [when(i)];
+    if (i.moved) out.push(`отложено ${i.moved}`);
+    if (i.status === 'done' && i.plan === 'none') out.push('вне плана');
+    if (i.work === 'maybe') out.push('возможно');
+    if (i.work === 'invited') out.push('без ответа');
+    return out.join(' · ');
   }
 </script>
 
@@ -86,6 +103,9 @@
     <p class="stats muted">Неделя {isoWeek(app.today)}: {fmtDuration(hours.week)} · 30 дней: {fmtDuration(hours.month)}</p>
   {/if}
 
+  {#if work}
+    <p class="stats muted">Встречи из рабочего Google Календаря: их меняют там, здесь они только для просмотра.</p>
+  {:else}
   <div class="section-title">Без даты{#if list.length} · {list.length}{/if}</div>
   <div class="card list">
     {#each list as i (i.id)}
@@ -108,16 +128,21 @@
       <input class="add" bind:value={draft} placeholder="Новая запись" enterkeyhint="done" />
     </form>
   </div>
+  {/if}
 
   {#if planned.length}
-    <div class="section-title">Запланировано · {planned.length}</div>
+    <div class="section-title">{work ? 'Впереди' : 'Запланировано'} · {planned.length}</div>
     <div class="card list">
       {#each planned as i (i.id)}
         <div class="row">
-          <button class="tick" aria-label="Отметить сделанным" onclick={() => setStatus(i, 'done')}></button>
+          {#if work}
+            <span class="wdot" class:tentative={i.work !== 'accepted'}></span>
+          {:else}
+            <button class="tick" aria-label="Отметить сделанным" onclick={() => setStatus(i, 'done')}></button>
+          {/if}
           <button class="main" onclick={() => ui.openItem(i)}>
             <span class="title">{i.title}</span>
-            <span class="meta" class:late={i.date < app.today}>{when(i)}{#if i.moved} · отложено {i.moved}{/if}</span>
+            <span class="meta" class:late={!work && i.date < app.today}>{meta(i)}</span>
           </button>
         </div>
       {/each}
@@ -140,14 +165,14 @@
   {/if}
 
   {#if done.length}
-    <div class="section-title">Сделано · {done.length}</div>
+    <div class="section-title">{work ? 'Прошли' : 'Сделано'} · {done.length}</div>
     <div class="card list">
       {#each done.slice(0, shown) as i (i.id)}
         <button class="row main" onclick={() => ui.openItem(i)}>
-          <span class="tick on"><Icon name="check" size={12} stroke={3} /></span>
+          {#if work}<span class="wdot"></span>{:else}<span class="tick on"><Icon name="check" size={12} stroke={3} /></span>{/if}
           <span class="col">
             <span class="title">{i.title}</span>
-            <span class="meta">{when(i)}{#if i.plan === 'none'} · вне плана{/if}</span>
+            <span class="meta">{meta(i)}</span>
           </span>
         </button>
       {/each}
@@ -244,6 +269,25 @@
     content: '';
     position: absolute;
     inset: -10px;
+  }
+  /* A meeting: a dot where an item has its circle, outlined while not accepted. */
+  .wdot {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+  .wdot::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+  .wdot.tentative::before {
+    background: none;
+    border: 2px dashed var(--c);
   }
   .tick.on {
     background: var(--c);

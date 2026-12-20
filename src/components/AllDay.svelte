@@ -17,7 +17,8 @@
 
   function down(e: PointerEvent, i: Item) {
     if ((e.target as HTMLElement).closest('.mark')) return;
-    drag.press(e, { mode: 'move', item: i, onTap: () => ui.openItem(i) });
+    // A meeting of the work calendar is only opened.
+    drag.press(e, { mode: 'move', item: i.work ? undefined : i, onTap: () => ui.openItem(i) });
   }
 </script>
 
@@ -28,14 +29,17 @@
       class="chip"
       class:done={i.status === 'done'}
       class:skipped={i.status === 'skipped'}
+      class:tentative={i.work === 'maybe' || i.work === 'invited'}
       style:--c={colorOf(app.model, i.category)}
       role="button"
       tabindex="0"
       onpointerdown={(e) => down(e, i)}
       onkeydown={(e) => e.key === 'Enter' && ui.openItem(i)}>
-      <button class="mark" aria-label={i.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={() => setStatus(i, i.status === 'done' ? '' : 'done')}>
-        {#if i.status === 'done'}<Icon name="check" size={10} stroke={3.2} />{/if}
-      </button>
+      {#if !i.work}
+        <button class="mark" aria-label={i.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={() => setStatus(i, i.status === 'done' ? '' : 'done')}>
+          {#if i.status === 'done'}<Icon name="check" size={10} stroke={3.2} />{/if}
+        </button>
+      {/if}
       <span class="title">{i.title}</span>
       {#if span}<span class="span">{span}</span>{/if}
     </div>
@@ -71,6 +75,11 @@
   }
   :global(html.dragging) .chip {
     pointer-events: none;
+  }
+  .chip.tentative {
+    background: color-mix(in srgb, var(--c) 12%, var(--surface));
+    outline: 1.5px dashed color-mix(in srgb, var(--c) 80%, var(--text));
+    outline-offset: -1.5px;
   }
   .chip.skipped {
     opacity: 0.45;

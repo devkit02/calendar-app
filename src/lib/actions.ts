@@ -69,6 +69,7 @@ export function retimeChanges(i: Item, slot: Slot): Row {
 }
 
 export function moveItem(i: Item, slot: Slot): void {
+  if (i.work) return;
   const m = app.model;
   if (slot.date === i.date && slot.start === i.start && slot.end === i.end && (slot.days ?? 1) === i.days) return;
   const ch = retimeChanges(i, slot);
@@ -88,6 +89,7 @@ export function moveItem(i: Item, slot: Slot): void {
 const STATUS_VERB: Record<Status, string> = { done: 'Сделано', skipped: 'Не было', cancelled: 'Убрано', '': 'Снова в плане' };
 
 export function setStatus(i: Item, status: Status): void {
+  if (i.work) return;
   const m = app.model;
   const ch: Row = { status };
   // A list item ticked off: done today.
@@ -101,7 +103,7 @@ export function setStatus(i: Item, status: Status): void {
 /** Unmarked blocks of a day that are over: what «Остальное — как в плане» marks. */
 export function unmarkedBlocks(m: Model, date: string): Item[] {
   return dayEntries(m, date)
-    .blocks.filter((b) => !b.fromPrev && b.item.status === '' && hasEnded(b.item, app.now))
+    .blocks.filter((b) => !b.fromPrev && !b.item.work && b.item.status === '' && hasEnded(b.item, app.now))
     .map((b) => b.item);
 }
 
@@ -119,6 +121,7 @@ export function restAsPlanned(date: string): number {
 
 /** Delete a row that should not have been there at all. An occurrence of a series is removed with `cancelled`. */
 export function deleteItem(i: Item): void {
+  if (i.work) return;
   const m = app.model;
   if (i.series) {
     app.enqueue({ message: `Убрано: ${describe(i)}`, changes: [changeOf(m, i, { status: 'cancelled' }, new Set())] });

@@ -1,5 +1,6 @@
 // The data model built from the CSV files of the data repository. The format is described in its README.
 // Category names and colours come only from the data; the code knows just the two special ids.
+// Meetings of the work calendar come from work/YYYY.csv: a script in Google writes them, the app only shows them.
 
 import { readTable, type Row, type Table } from './csv';
 import { parseRule, type Rule } from './rrule';
@@ -19,12 +20,16 @@ export const ITEM_COLUMNS = [
 export const SERIES_COLUMNS = ['id', 'title', 'category', 'start', 'end', 'tz', 'rule', 'from', 'until', 'remind', 'note'];
 export const CATEGORY_COLUMNS = ['id', 'name', 'color', 'group', 'status'];
 
+export function isWorkPath(path: string): boolean {
+  return /^work\/\d{4}\.csv$/.test(path);
+}
+
 export function isItemPath(path: string): boolean {
   return /^items\/(\d{4}|undated)\.csv$/.test(path);
 }
 
 export function isDataPath(path: string): boolean {
-  return path === CATEGORIES_PATH || path === SERIES_PATH || isItemPath(path);
+  return path === CATEGORIES_PATH || path === SERIES_PATH || isItemPath(path) || isWorkPath(path);
 }
 
 export function itemPath(date: string): string {
@@ -32,6 +37,9 @@ export function itemPath(date: string): string {
 }
 
 export type Status = '' | 'done' | 'skipped' | 'cancelled';
+
+/** My answer to a meeting of the work calendar: accepted (or mine), maybe, not answered yet. */
+export type WorkAnswer = 'accepted' | 'maybe' | 'invited';
 
 export interface Item {
   id: string;
@@ -55,6 +63,8 @@ export interface Item {
   note: string;
   /** A series occurrence that has no row yet: it is shown from the rule. Its id is empty. */
   virtual?: boolean;
+  /** A meeting of the work calendar: read-only. Its id is made up from the file and the row. */
+  work?: WorkAnswer;
 }
 
 export interface Series {
@@ -88,6 +98,8 @@ export interface Model {
   seriesById: Map<string, Series>;
   /** Items with a date, in file order. */
   dated: Item[];
+  /** Meetings of the work calendar, by date. They are in byDate and spanning too, but not in dated or byId. */
+  work: Item[];
   /** Items without a date, in list order. */
   undated: Item[];
   byId: Map<string, Item>;
@@ -190,6 +202,37 @@ function fileItems(path: string, text: string): Item[] {
   return items;
 }
 
+const workCache = new Map<string, { text: string; items: Item[] }>();
+
+function workItems(path: string, text: string): Item[] {
+  const hit = workCache.get(path);
+  if (hit && hit.text === text) return hit.items;
+  const year = path.slice(5, 9);
+  const items = table(path, text).rows.map(({ values: r }, n): Item => ({
+    id: `w${year}-${n}`,
+    date: r.date ?? '',
+    start: r.start ?? '',
+    end: r.end ?? '',
+    days: Math.max(1, Number(r.days) || 1),
+    tz: r.tz ?? '',
+    title: r.title || 'Без названия',
+    category: WORK_CALENDAR,
+    status: '',
+    plan: '',
+    moved: 0,
+    at: '',
+    deadline: '',
+    remind: '',
+    parent: '',
+    series: '',
+    occurrence: '',
+    note: '',
+    work: r.status === 'maybe' || r.status === 'invited' ? r.status : 'accepted',
+  }));
+  workCache.set(path, { text, items });
+  return items;
+}
+
 /** A series occurrence shown from the rule, before it has a row of its own. */
 export function virtualItem(s: Series, date: string): Item {
   return {
@@ -267,6 +310,11 @@ export function buildModel(files: Files): Model {
     else for (const i of items) dated.push(i);
   }
 
+  const work: Item[] = [];
+  for (const path of Object.keys(files).filter(isWorkPath).sort()) {
+    for (const i of workItems(path, files[path])) if (i.date) work.push(i);
+  }
+
   const byId = new Map<string, Item>();
   const byDate = new Map<string, Item[]>();
   const spanning: Item[] = [];
@@ -289,8 +337,14 @@ export function buildModel(files: Files): Model {
     if (!i.start && i.days > 1) spanning.push(i);
   }
   for (const i of undated) index(i);
+  for (const i of work) {
+    const list = byDate.get(i.date);
+    if (list) list.push(i);
+    else byDate.set(i.date, [i]);
+    if (!i.start && i.days > 1) spanning.push(i);
+  }
 
-  return { categories, catById, series, seriesById, dated, undated, byId, byDate, spanning, overrides, children };
+  return { categories, catById, series, seriesById, dated, work, undated, byId, byDate, spanning, overrides, children };
 }
 
 /** The colour of a category, grey for one missing from categories.csv. */

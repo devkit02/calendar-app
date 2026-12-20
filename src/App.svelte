@@ -5,6 +5,7 @@
   import Icon from './components/Icon.svelte';
   import ItemSheet from './components/ItemSheet.svelte';
   import TabBar from './components/TabBar.svelte';
+  import WorkSheet from './components/WorkSheet.svelte';
   import { drag } from './lib/drag.svelte';
   import { trackViewport } from './lib/keyboard';
   import { router } from './lib/router.svelte';
@@ -74,6 +75,10 @@
   {#if sheet?.kind === 'item'}
     {#key sheet}
       <ItemSheet item={sheet.item} />
+    {/key}
+  {:else if sheet?.kind === 'work'}
+    {#key sheet}
+      <WorkSheet item={sheet.item} />
     {/key}
   {:else if sheet?.kind === 'new'}
     {#key sheet}

@@ -81,6 +81,7 @@
     </div>
     <div class="kv"><span>Записей</span><span class="muted num">{app.model.dated.length + app.model.undated.length}</span></div>
     <div class="kv"><span>Повторов</span><span class="muted num">{app.model.series.length}</span></div>
+    <div class="kv"><span>Встреч рабочего календаря</span><span class="muted num">{app.model.work.length || 'не подключён'}</span></div>
   </div>
   <p class="note muted">Правки уходят в репозиторий одним коммитом через 20 секунд после последней, при сворачивании приложения или по кнопке синхронизации.</p>
 

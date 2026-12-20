@@ -6,6 +6,8 @@ import { primeKeyboard } from './keyboard';
 
 export type SheetState =
   | { kind: 'item'; item: Item }
+  /** A meeting of the work calendar: it is only shown. */
+  | { kind: 'work'; item: Item }
   /** A new item: at a slot, or into a list (date empty). */
   | { kind: 'new'; slot: Slot; category?: string; parent?: string }
   | { kind: 'category'; category: Category | null };
@@ -32,7 +34,7 @@ class UI {
   }
 
   openItem(item: Item): void {
-    this.sheet = { kind: 'item', item };
+    this.sheet = item.work ? { kind: 'work', item } : { kind: 'item', item };
   }
 
   /** Call in the tap itself: the title field gets the keyboard on iOS only then. */

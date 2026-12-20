@@ -27,7 +27,7 @@ export interface Snapshot {
 }
 
 /** Goes up when the app starts reading new data files (isDataPath): then the copy is downloaded again. */
-const DATA_FILES = 1;
+const DATA_FILES = 2;
 /** How long after the last action the batch is sent. */
 const QUIET_MS = 20_000;
 /** How often an open app checks the repository for changes made elsewhere. */
