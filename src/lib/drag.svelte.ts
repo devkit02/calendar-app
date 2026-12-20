@@ -1,0 +1,249 @@
+// Dragging on the day and the week: moving and stretching blocks, drawing a new one, putting a list item
+// into time, or taking a block back into a list.
+//
+// With a mouse a drag starts once the pointer moves; a click without moving is a tap.
+// With a finger a drag starts after holding still for a moment, so that a plain swipe still scrolls;
+// while dragging, the page doesn't scroll (touchmove is cancelled).
+//
+// Where the pointer is comes from the elements under it: a day column carries data-day, an all-day cell
+// data-allday, a list data-list. The minute is the pointer's height within the column.
+
+import { moveItem } from './actions';
+import type { Item } from './model';
+import { ui } from './ui.svelte';
+import { fromMin } from './time';
+
+export type DragMode = 'move' | 'resize' | 'create' | 'place';
+
+export interface Preview {
+  date: string;
+  start: number;
+  end: number;
+  allDay: boolean;
+}
+
+export interface PressSpec {
+  mode: DragMode;
+  item?: Item;
+  /** The block's place in its day, minutes: for move and resize. */
+  date?: string;
+  start?: number;
+  end?: number;
+  onTap?: () => void;
+  /** What scrolls under the drag: an element, or the page when absent. */
+  scroller?: HTMLElement | null;
+}
+
+const SNAP = 15;
+const HOLD_MS = 380;
+
+function snap(min: number): number {
+  return Math.round(min / SNAP) * SNAP;
+}
+
+interface Hit {
+  kind: 'time' | 'allday' | 'list';
+  date: string;
+  min: number;
+}
+
+function hitAt(x: number, y: number): Hit | null {
+  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-day],[data-allday],[data-list]');
+  if (!el) return null;
+  if (el.dataset.list !== undefined) return { kind: 'list', date: '', min: 0 };
+  if (el.dataset.allday) return { kind: 'allday', date: el.dataset.allday, min: 0 };
+  const r = el.getBoundingClientRect();
+  const min = Math.max(0, Math.min(1440, ((y - r.top) / r.height) * 1440));
+  return { kind: 'time', date: el.dataset.day!, min };
+}
+
+class Drag {
+  /** What is being dragged, once the drag has started. */
+  active = $state<{ mode: DragMode; item?: Item } | null>(null);
+  /** Where it would land. */
+  preview = $state<Preview | null>(null);
+  overList = $state(false);
+  /** Where the pointer is: a label follows it while the drag is over no day. */
+  pointer = $state<{ x: number; y: number } | null>(null);
+
+  private spec: PressSpec | null = null;
+  private id = -1;
+  private touch = false;
+  private x0 = 0;
+  private y0 = 0;
+  private x = 0;
+  private y = 0;
+  private grab = 0;
+  private anchor = 0;
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
+  private raf = 0;
+
+  press(e: PointerEvent, spec: PressSpec): void {
+    if (e.button !== 0) return;
+    // A press whose release never came (the browser took the gesture): forget it.
+    if (this.spec) this.end();
+    this.spec = spec;
+    this.id = e.pointerId;
+    this.touch = e.pointerType !== 'mouse';
+    this.x0 = this.x = e.clientX;
+    this.y0 = this.y = e.clientY;
+    const hit = hitAt(e.clientX, e.clientY);
+    const at = hit?.kind === 'time' ? hit.min : 0;
+    this.grab = spec.start !== undefined ? at - spec.start : 0;
+    this.anchor = snap(at);
+    window.addEventListener('pointermove', this.onMove);
+    window.addEventListener('pointerup', this.onUp);
+    window.addEventListener('pointercancel', this.onCancel);
+    window.addEventListener('touchmove', this.onTouchMove, { passive: false });
+    window.addEventListener('keydown', this.onKey);
+    // A finger drags after a hold; drawing a new block with a finger is a tap instead.
+    if (this.touch && spec.mode !== 'create') this.holdTimer = setTimeout(() => this.start(), HOLD_MS);
+  }
+
+  private start(): void {
+    const s = this.spec;
+    if (!s) return;
+    this.active = { mode: s.mode, item: s.item };
+    document.documentElement.classList.add('dragging');
+    navigator.vibrate?.(8);
+    this.update();
+    this.raf = requestAnimationFrame(this.edgeScroll);
+  }
+
+  private onMove = (e: PointerEvent) => {
+    if (e.pointerId !== this.id) return;
+    this.x = e.clientX;
+    this.y = e.clientY;
+    const dist = Math.hypot(this.x - this.x0, this.y - this.y0);
+    if (!this.active) {
+      if (this.touch) {
+        // Moving before the hold: the finger scrolls.
+        if (dist > 8) this.end();
+      } else if (dist > 4) this.start();
+      return;
+    }
+    this.update();
+  };
+
+  private onTouchMove = (e: TouchEvent) => {
+    if (this.active && e.cancelable) e.preventDefault();
+  };
+
+  private onUp = (e: PointerEvent) => {
+    if (e.pointerId !== this.id) return;
+    const s = this.spec;
+    if (!this.active) {
+      this.end();
+      s?.onTap?.();
+      return;
+    }
+    this.drop();
+    this.end();
+  };
+
+  private onCancel = (e: PointerEvent) => {
+    if (e.pointerId === this.id) this.end();
+  };
+
+  private onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') this.end();
+  };
+
+  private update(): void {
+    const s = this.spec;
+    if (!s) return;
+    this.pointer = { x: this.x, y: this.y };
+    const hit = hitAt(this.x, this.y);
+    this.overList = hit?.kind === 'list' && (s.mode === 'move' || s.mode === 'place');
+    if (!hit || hit.kind === 'list') {
+      this.preview = null;
+      return;
+    }
+    if (hit.kind === 'allday') {
+      this.preview = s.mode === 'move' || s.mode === 'place' ? { date: hit.date, start: 0, end: 0, allDay: true } : null;
+      return;
+    }
+    const len = s.start !== undefined && s.end !== undefined ? Math.max(SNAP, s.end - s.start) : 60;
+    switch (s.mode) {
+      case 'move': {
+        const start = Math.max(0, Math.min(1440 - SNAP, snap(hit.min - this.grab)));
+        this.preview = { date: hit.date, start, end: start + len, allDay: false };
+        break;
+      }
+      case 'place': {
+        const start = Math.max(0, Math.min(1440 - SNAP, snap(hit.min - 10)));
+        this.preview = { date: hit.date, start, end: start + len, allDay: false };
+        break;
+      }
+      case 'resize': {
+        const start = s.start ?? 0;
+        this.preview = { date: s.date ?? hit.date, start, end: Math.max(start + SNAP, Math.min(1440, snap(hit.min))), allDay: false };
+        break;
+      }
+      case 'create': {
+        const date = s.date ?? hit.date;
+        const a = this.anchor;
+        const b = snap(hit.min);
+        this.preview = { date, start: Math.min(a, b), end: Math.max(Math.max(a, b), Math.min(a, b) + SNAP), allDay: false };
+        break;
+      }
+    }
+  }
+
+  private drop(): void {
+    const s = this.spec;
+    const p = this.preview;
+    if (!s) return;
+    if (this.overList && s.item) {
+      if (s.item.series) ui.flash('Повтор не убрать в список: его можно отметить «Не было» или убрать.');
+      else if (s.item.date) moveItem(s.item, { date: '', start: '', end: '' });
+      return;
+    }
+    if (!p) return;
+    if (s.mode === 'create') {
+      ui.openNew({ date: p.date, start: fromMin(p.start), end: fromMin(p.end) });
+      return;
+    }
+    if (!s.item) return;
+    if (p.allDay) moveItem(s.item, { date: p.date, start: '', end: '', days: s.item.start ? 1 : s.item.days });
+    else moveItem(s.item, { date: p.date, start: fromMin(p.start), end: fromMin(p.end) });
+    if (s.mode === 'place') ui.armed = null;
+  }
+
+  /** Near the top or bottom edge, the view scrolls by itself. */
+  private edgeScroll = () => {
+    if (!this.active) return;
+    const s = this.spec;
+    const el = s?.scroller;
+    const top = el ? el.getBoundingClientRect().top : 150;
+    const bottom = el ? el.getBoundingClientRect().bottom : window.innerHeight - 90;
+    let dy = 0;
+    if (this.y < top + 40) dy = -Math.min(16, (top + 40 - this.y) / 2);
+    else if (this.y > bottom - 40) dy = Math.min(16, (this.y - bottom + 40) / 2);
+    if (dy) {
+      if (el) el.scrollTop += dy;
+      else window.scrollBy(0, dy);
+      this.update();
+    }
+    this.raf = requestAnimationFrame(this.edgeScroll);
+  };
+
+  private end(): void {
+    clearTimeout(this.holdTimer);
+    cancelAnimationFrame(this.raf);
+    window.removeEventListener('pointermove', this.onMove);
+    window.removeEventListener('pointerup', this.onUp);
+    window.removeEventListener('pointercancel', this.onCancel);
+    window.removeEventListener('touchmove', this.onTouchMove);
+    window.removeEventListener('keydown', this.onKey);
+    document.documentElement.classList.remove('dragging');
+    this.spec = null;
+    this.id = -1;
+    this.active = null;
+    this.preview = null;
+    this.overList = false;
+    this.pointer = null;
+  }
+}
+
+export const drag = new Drag();

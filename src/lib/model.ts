@@ -1,0 +1,314 @@
+// The data model built from the CSV files of the data repository. The format is described in its README.
+// Category names and colours come only from the data; the code knows just the two special ids.
+
+import { readTable, type Row, type Table } from './csv';
+import { parseRule, type Rule } from './rrule';
+
+export type Files = Record<string, string>;
+
+export const CATEGORIES_PATH = 'categories.csv';
+export const SERIES_PATH = 'series.csv';
+export const UNDATED_PATH = 'items/undated.csv';
+export const INBOX = 'inbox';
+export const WORK_CALENDAR = 'work-calendar';
+
+export const ITEM_COLUMNS = [
+  'id', 'date', 'start', 'end', 'days', 'tz', 'title', 'category', 'status', 'plan', 'moved',
+  'at', 'deadline', 'remind', 'parent', 'series', 'occurrence', 'note',
+];
+export const SERIES_COLUMNS = ['id', 'title', 'category', 'start', 'end', 'tz', 'rule', 'from', 'until', 'remind', 'note'];
+export const CATEGORY_COLUMNS = ['id', 'name', 'color', 'group', 'status'];
+
+export function isItemPath(path: string): boolean {
+  return /^items\/(\d{4}|undated)\.csv$/.test(path);
+}
+
+export function isDataPath(path: string): boolean {
+  return path === CATEGORIES_PATH || path === SERIES_PATH || isItemPath(path);
+}
+
+export function itemPath(date: string): string {
+  return date ? `items/${date.slice(0, 4)}.csv` : UNDATED_PATH;
+}
+
+export type Status = '' | 'done' | 'skipped' | 'cancelled';
+
+export interface Item {
+  id: string;
+  date: string;
+  start: string;
+  end: string;
+  /** How many days an all-day item lasts: 1 when the column is empty. */
+  days: number;
+  tz: string;
+  title: string;
+  category: string;
+  status: Status;
+  plan: string;
+  moved: number;
+  at: string;
+  deadline: string;
+  remind: string;
+  parent: string;
+  series: string;
+  occurrence: string;
+  note: string;
+  /** A series occurrence that has no row yet: it is shown from the rule. Its id is empty. */
+  virtual?: boolean;
+}
+
+export interface Series {
+  id: string;
+  title: string;
+  category: string;
+  start: string;
+  end: string;
+  tz: string;
+  rule: Rule | null;
+  ruleText: string;
+  from: string;
+  until: string;
+  remind: string;
+  note: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  color: string;
+  group: string;
+  archived: boolean;
+  index: number;
+}
+
+export interface Model {
+  categories: Category[];
+  catById: Map<string, Category>;
+  series: Series[];
+  seriesById: Map<string, Series>;
+  /** Items with a date, in file order. */
+  dated: Item[];
+  /** Items without a date, in list order. */
+  undated: Item[];
+  byId: Map<string, Item>;
+  /** Items by their date. */
+  byDate: Map<string, Item[]>;
+  /** All-day items longer than a day. */
+  spanning: Item[];
+  /** Rows of series occurrences, by `series|occurrence`. */
+  overrides: Map<string, Item>;
+  /** Sub-items by their project's id. */
+  children: Map<string, Item[]>;
+}
+
+const tableCache = new Map<string, { text: string; table: Table }>();
+
+/** Parse a file with memoization: the same text is not parsed twice. */
+export function table(path: string, text: string): Table {
+  const hit = tableCache.get(path);
+  if (hit && hit.text === text) return hit.table;
+  const t = readTable(text);
+  tableCache.set(path, { text, table: t });
+  return t;
+}
+
+export function itemPaths(files: Files): string[] {
+  return Object.keys(files).filter(isItemPath).sort();
+}
+
+const STATUSES = new Set(['', 'done', 'skipped', 'cancelled']);
+
+export function toItem(r: Row): Item {
+  return {
+    id: r.id ?? '',
+    date: r.date ?? '',
+    start: r.start ?? '',
+    end: r.end ?? '',
+    days: Math.max(1, Number(r.days) || 1),
+    tz: r.tz ?? '',
+    title: r.title ?? '',
+    category: r.category || INBOX,
+    status: (STATUSES.has(r.status) ? r.status : '') as Status,
+    plan: r.plan ?? '',
+    moved: Number(r.moved) || 0,
+    at: r.at ?? '',
+    deadline: r.deadline ?? '',
+    remind: r.remind ?? '',
+    parent: r.parent ?? '',
+    series: r.series ?? '',
+    occurrence: r.occurrence ?? '',
+    note: r.note ?? '',
+  };
+}
+
+export function itemRow(i: Item): Row {
+  return {
+    id: i.id,
+    date: i.date,
+    start: i.start,
+    end: i.end,
+    days: i.date && !i.start && i.days > 1 ? String(i.days) : '',
+    tz: i.tz,
+    title: i.title,
+    category: i.category,
+    status: i.status,
+    plan: i.plan,
+    moved: i.moved ? String(i.moved) : '',
+    at: i.at,
+    deadline: i.deadline,
+    remind: i.remind,
+    parent: i.parent,
+    series: i.series,
+    occurrence: i.occurrence,
+    note: i.note,
+  };
+}
+
+export function seriesRow(s: Series): Row {
+  return {
+    id: s.id,
+    title: s.title,
+    category: s.category,
+    start: s.start,
+    end: s.end,
+    tz: s.tz,
+    rule: s.ruleText,
+    from: s.from,
+    until: s.until,
+    remind: s.remind,
+    note: s.note,
+  };
+}
+
+const itemsCache = new Map<string, { text: string; items: Item[] }>();
+
+function fileItems(path: string, text: string): Item[] {
+  const hit = itemsCache.get(path);
+  if (hit && hit.text === text) return hit.items;
+  const items = table(path, text).rows.map((r) => toItem(r.values));
+  itemsCache.set(path, { text, items });
+  return items;
+}
+
+/** A series occurrence shown from the rule, before it has a row of its own. */
+export function virtualItem(s: Series, date: string): Item {
+  return {
+    id: '',
+    date,
+    start: s.start,
+    end: s.end,
+    days: 1,
+    tz: s.tz,
+    title: s.title,
+    category: s.category,
+    status: '',
+    plan: '',
+    moved: 0,
+    at: '',
+    deadline: '',
+    remind: s.remind,
+    parent: '',
+    series: s.id,
+    occurrence: date,
+    note: s.note,
+    virtual: true,
+  };
+}
+
+/** A key that tells items apart, virtual occurrences included. */
+export function itemKey(i: Item): string {
+  return i.virtual ? `v:${i.series}:${i.occurrence}` : i.id;
+}
+
+export function buildModel(files: Files): Model {
+  const categories: Category[] = [];
+  if (files[CATEGORIES_PATH]) {
+    table(CATEGORIES_PATH, files[CATEGORIES_PATH]).rows.forEach(({ values: r }, index) => {
+      if (!r.id) return;
+      categories.push({
+        id: r.id,
+        name: r.name || r.id,
+        color: /^#[0-9a-f]{6}$/i.test(r.color) ? r.color : '#9E9E9E',
+        group: r.group ?? '',
+        archived: r.status === 'archived',
+        index,
+      });
+    });
+  }
+  const catById = new Map(categories.map((c) => [c.id, c]));
+
+  const series: Series[] = [];
+  if (files[SERIES_PATH]) {
+    for (const { values: r } of table(SERIES_PATH, files[SERIES_PATH]).rows) {
+      if (!r.id) continue;
+      series.push({
+        id: r.id,
+        title: r.title ?? '',
+        category: r.category || INBOX,
+        start: r.start ?? '',
+        end: r.end ?? '',
+        tz: r.tz ?? '',
+        rule: parseRule(r.rule ?? ''),
+        ruleText: r.rule ?? '',
+        from: r.from ?? '',
+        until: r.until ?? '',
+        remind: r.remind ?? '',
+        note: r.note ?? '',
+      });
+    }
+  }
+  const seriesById = new Map(series.map((s) => [s.id, s]));
+
+  const dated: Item[] = [];
+  let undated: Item[] = [];
+  for (const path of itemPaths(files)) {
+    const items = fileItems(path, files[path]);
+    if (path === UNDATED_PATH) undated = items;
+    else for (const i of items) dated.push(i);
+  }
+
+  const byId = new Map<string, Item>();
+  const byDate = new Map<string, Item[]>();
+  const spanning: Item[] = [];
+  const overrides = new Map<string, Item>();
+  const children = new Map<string, Item[]>();
+  const index = (i: Item) => {
+    byId.set(i.id, i);
+    if (i.series && i.occurrence) overrides.set(`${i.series}|${i.occurrence}`, i);
+    if (i.parent) {
+      const list = children.get(i.parent);
+      if (list) list.push(i);
+      else children.set(i.parent, [i]);
+    }
+  };
+  for (const i of dated) {
+    index(i);
+    const list = byDate.get(i.date);
+    if (list) list.push(i);
+    else byDate.set(i.date, [i]);
+    if (!i.start && i.days > 1) spanning.push(i);
+  }
+  for (const i of undated) index(i);
+
+  return { categories, catById, series, seriesById, dated, undated, byId, byDate, spanning, overrides, children };
+}
+
+/** The colour of a category, grey for one missing from categories.csv. */
+export function colorOf(m: Model, category: string): string {
+  return m.catById.get(category)?.color ?? '#9E9E9E';
+}
+
+export function categoryName(m: Model, category: string): string {
+  return m.catById.get(category)?.name ?? category;
+}
+
+const ID_ALPHABET = 'abcdefghijklmnopqrstuvwxyz234567';
+
+/** A new random id of 8 characters a-z2-7 that no item or series has. */
+export function newId(m: Model, taken: Set<string> = new Set()): string {
+  for (;;) {
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    const id = Array.from(bytes, (b) => ID_ALPHABET[b & 31]).join('');
+    if (!m.byId.has(id) && !m.seriesById.has(id) && !taken.has(id)) return id;
+  }
+}
