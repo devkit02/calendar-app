@@ -72,23 +72,11 @@ export function setStatus(i: Item, status: Status): void {
   app.enqueue({ message: `${STATUS_VERB[status]}: ${describe(i)}`, changes: [changeOf(m, i, ch, new Set())] });
 }
 
-/** Unmarked blocks of a day that are over: what «Отметить прошедшее» marks. */
+/** Unmarked blocks of a day that are over: they wait to be sorted out, a dot under the day says so. */
 export function unmarkedBlocks(m: Model, date: string): Item[] {
   return dayEntries(m, date)
     .blocks.filter((b) => !b.fromPrev && !b.item.work && b.item.status === '' && hasEnded(b.item, app.now))
     .map((b) => b.item);
-}
-
-export function markPast(date: string): number {
-  const m = app.model;
-  const items = unmarkedBlocks(m, date);
-  if (!items.length) return 0;
-  const taken = new Set<string>();
-  app.enqueue({
-    message: `Отмечено прошедшее: ${date}, блоков: ${items.length}`,
-    changes: items.map((i) => changeOf(m, i, { status: 'done' }, taken)),
-  });
-  return items.length;
 }
 
 /** Delete an item that wasn't. An occurrence of a series is removed with `cancelled`. */

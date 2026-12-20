@@ -10,7 +10,7 @@
   import Icon from '../components/Icon.svelte';
   import SyncButton from '../components/SyncButton.svelte';
   import Timeline from '../components/Timeline.svelte';
-  import { markPast, unmarkedBlocks } from '../lib/actions';
+  import { unmarkedBlocks } from '../lib/actions';
   import { dayEntries } from '../lib/day';
   import { drag } from '../lib/drag.svelte';
   import { INBOX } from '../lib/model';
@@ -35,11 +35,6 @@
 
   function go(d: string) {
     router.replace('/', d === app.today ? {} : { d });
-  }
-
-  function asPlanned(d: string) {
-    const n = markPast(d);
-    if (n) ui.flash(`Отмечено: ${n}`);
   }
 
   // ——— Swipes ———
@@ -187,16 +182,9 @@
   <div class="viewport allday-strip" use:swipeable={'day'} style:height="{allDayH[date] ?? 0}px">
     <div class="track top" class:sliding style:transform="translateX(calc(-100% + {dayDx}px))">
       {#each days as d (d)}
-        {@const unmarked = unmarkedBlocks(app.model, d).length}
-        {@const hasAllDay = dayEntries(app.model, d).allDay.length > 0}
         <div class="pane" bind:clientHeight={allDayH[d]}>
-          {#if hasAllDay || unmarked}
-            <div class="allday">
-              {#if hasAllDay}<AllDay date={d} />{/if}
-              {#if unmarked}
-                <button class="rest" onclick={() => asPlanned(d)}><Icon name="checks" size={16} />Отметить прошедшее · {unmarked}</button>
-              {/if}
-            </div>
+          {#if dayEntries(app.model, d).allDay.length}
+            <div class="allday"><AllDay date={d} /></div>
           {/if}
         </div>
       {/each}
@@ -367,18 +355,6 @@
     padding: 6px 12px 0;
     max-height: 30vh;
     overflow-y: auto;
-  }
-  .rest {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 4px 3px 2px;
-    padding: 6px 12px;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-size: 14px;
-    font-weight: 650;
   }
   .day {
     padding: 12px 0 24px;

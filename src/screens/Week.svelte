@@ -7,7 +7,6 @@
   import Backlog from '../components/Backlog.svelte';
   import Icon from '../components/Icon.svelte';
   import Timeline from '../components/Timeline.svelte';
-  import { markPast, unmarkedBlocks } from '../lib/actions';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
   import { currentScale } from '../lib/scale';
@@ -24,17 +23,11 @@
     const b = fmtMonthYear(week[6]);
     return a === b ? a : `${a.split(' ')[0]} – ${b}`;
   });
-  const unmarked = $derived(week.map((d) => unmarkedBlocks(app.model, d).length));
 
   let scroller = $state<HTMLElement | null>(null);
 
   function go(d: string) {
     router.replace('/', mondayOf(d) === mondayOf(app.today) ? {} : { d: mondayOf(d) });
-  }
-
-  function asPlanned(d: string) {
-    const n = markPast(d);
-    if (n) ui.flash(`Отмечено: ${n}`);
   }
 
   onMount(() => {
@@ -74,9 +67,6 @@
           <div class="head" class:today={d === app.today} class:past={d < app.today}>
             <span class="wn">{WEEKDAYS[i]}</span>
             <span class="num">{Number(d.slice(8))}</span>
-            {#if unmarked[i]}
-              <button class="rest" title="Отметить прошедшее" onclick={() => asPlanned(d)}><Icon name="checks" size={14} />{unmarked[i]}</button>
-            {/if}
           </div>
         {/each}
       </div>
@@ -206,18 +196,6 @@
   .head.past .num,
   .head.past .wn {
     color: var(--text-3);
-  }
-  .rest {
-    margin-left: auto;
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 3px 7px;
-    border-radius: 8px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-size: 12px;
-    font-weight: 700;
   }
   .alldays {
     border-bottom: 1px solid var(--line-strong);
