@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { router } from '../lib/router.svelte';
+  import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
   import SyncButton from './SyncButton.svelte';
 
@@ -24,7 +25,8 @@
     <h1>{title}</h1>
     <div class="actions">
       {@render actions?.()}
-      <SyncButton />
+      <!-- On a computer sync is on the left panel. -->
+      {#if !ui.wide}<SyncButton />{/if}
     </div>
   </div>
 </header>

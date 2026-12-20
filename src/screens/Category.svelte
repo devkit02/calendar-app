@@ -82,8 +82,6 @@
   /** The line under a title: when, and what else matters about it. */
   function meta(i: Item): string {
     const out = [when(i)];
-    if (i.moved) out.push(`отложено ${i.moved}`);
-    if (i.status === 'done' && i.plan === 'none') out.push('вне плана');
     if (i.work === 'maybe') out.push('возможно');
     if (i.work === 'invited') out.push('без ответа');
     return out.join(' · ');

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The tab bar on the phone: the day and the categories. Settings are reached from Категории; its tab stays lit there.
-  // Tapping the day's tab while on it goes to today.
+  // The tab bar on the phone: a floating translucent pill with categories, the calendar and settings.
+  // The page scrolls under it; tapping the calendar's tab while on it goes to today.
 
   import { router } from '../lib/router.svelte';
   import Icon, { type IconName } from './Icon.svelte';
@@ -12,11 +12,12 @@
   }
 
   const tabs: Tab[] = [
+    { path: '/cats', icon: 'checkbox', label: 'Категории' },
     { path: '/', icon: 'calendar', label: 'Календарь' },
-    { path: '/cats', icon: 'tags', label: 'Категории' },
+    { path: '/settings', icon: 'settings', label: 'Настройки' },
   ];
 
-  const current = $derived(router.path === '/' ? '/' : '/cats');
+  const current = $derived(router.path === '/cat' ? '/cats' : router.path);
 
   function tap(e: MouseEvent, t: Tab) {
     if (router.path === t.path && Object.keys(router.params).length) {
@@ -31,9 +32,8 @@
 
 <nav class="bar" aria-label="Разделы">
   {#each tabs as t (t.path)}
-    <a href={'#' + t.path} class:on={current === t.path} aria-current={current === t.path ? 'page' : undefined} onclick={(e) => tap(e, t)}>
-      <Icon name={t.icon} size={24} stroke={current === t.path ? 2.2 : 1.8} />
-      <span>{t.label}</span>
+    <a href={'#' + t.path} class:on={current === t.path} aria-label={t.label} aria-current={current === t.path ? 'page' : undefined} onclick={(e) => tap(e, t)}>
+      <Icon name={t.icon} size={24} stroke={current === t.path ? 2.3 : 1.9} />
     </a>
   {/each}
 </nav>
@@ -41,34 +41,31 @@
 <style>
   .bar {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    left: 50%;
+    bottom: calc(var(--safe-bottom) + 10px);
+    transform: translateX(-50%);
     z-index: 30;
     display: flex;
-    justify-content: center;
-    padding: 6px max(4px, env(safe-area-inset-right, 0px)) calc(var(--safe-bottom) + 4px) max(4px, env(safe-area-inset-left, 0px));
-    /* Opaque: no edge blur from iOS over the labels. */
-    background: var(--bg);
-    border-top: 1px solid var(--line);
+    gap: 4px;
+    padding: 5px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+    border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
   }
   a {
-    flex: 1;
-    max-width: 140px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
-    min-height: var(--tabbar-h);
-    padding-top: 2px;
+    width: 62px;
+    height: var(--tabbar-h);
+    border-radius: 999px;
+    display: grid;
+    place-items: center;
     color: var(--text-2);
-    font-size: 10.5px;
-    font-weight: 600;
-    letter-spacing: 0.01em;
-    text-decoration: none;
     -webkit-tap-highlight-color: transparent;
   }
   a.on {
     color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
   }
 </style>

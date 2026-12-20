@@ -14,8 +14,7 @@ export const INBOX = 'inbox';
 export const WORK_CALENDAR = 'work-calendar';
 
 export const ITEM_COLUMNS = [
-  'id', 'date', 'start', 'end', 'days', 'tz', 'title', 'category', 'status', 'plan', 'moved',
-  'at', 'deadline', 'remind', 'parent', 'series', 'occurrence', 'note',
+  'id', 'date', 'start', 'end', 'days', 'tz', 'title', 'category', 'status', 'at', 'deadline', 'remind', 'parent', 'series', 'occurrence', 'note',
 ];
 export const SERIES_COLUMNS = ['id', 'title', 'category', 'start', 'end', 'tz', 'rule', 'from', 'until', 'remind', 'note'];
 export const CATEGORY_COLUMNS = ['id', 'name', 'color', 'group', 'status'];
@@ -36,7 +35,8 @@ export function itemPath(date: string): string {
   return date ? `items/${date.slice(0, 4)}.csv` : UNDATED_PATH;
 }
 
-export type Status = '' | 'done' | 'skipped' | 'cancelled';
+/** Empty: not yet, or not marked; done: I confirmed it was; cancelled: an occurrence of a series removed. */
+export type Status = '' | 'done' | 'cancelled';
 
 /** My answer to a meeting of the work calendar: accepted (or mine), maybe, not answered yet. */
 export type WorkAnswer = 'accepted' | 'maybe' | 'invited';
@@ -52,8 +52,6 @@ export interface Item {
   title: string;
   category: string;
   status: Status;
-  plan: string;
-  moved: number;
   at: string;
   deadline: string;
   remind: string;
@@ -128,7 +126,7 @@ export function itemPaths(files: Files): string[] {
   return Object.keys(files).filter(isItemPath).sort();
 }
 
-const STATUSES = new Set(['', 'done', 'skipped', 'cancelled']);
+const STATUSES = new Set(['', 'done', 'cancelled']);
 
 export function toItem(r: Row): Item {
   return {
@@ -141,8 +139,6 @@ export function toItem(r: Row): Item {
     title: r.title ?? '',
     category: r.category || INBOX,
     status: (STATUSES.has(r.status) ? r.status : '') as Status,
-    plan: r.plan ?? '',
-    moved: Number(r.moved) || 0,
     at: r.at ?? '',
     deadline: r.deadline ?? '',
     remind: r.remind ?? '',
@@ -164,8 +160,6 @@ export function itemRow(i: Item): Row {
     title: i.title,
     category: i.category,
     status: i.status,
-    plan: i.plan,
-    moved: i.moved ? String(i.moved) : '',
     at: i.at,
     deadline: i.deadline,
     remind: i.remind,
@@ -218,8 +212,6 @@ function workItems(path: string, text: string): Item[] {
     title: r.title || 'Без названия',
     category: WORK_CALENDAR,
     status: '',
-    plan: '',
-    moved: 0,
     at: '',
     deadline: '',
     remind: '',
@@ -245,8 +237,6 @@ export function virtualItem(s: Series, date: string): Item {
     title: s.title,
     category: s.category,
     status: '',
-    plan: '',
-    moved: 0,
     at: '',
     deadline: '',
     remind: s.remind,

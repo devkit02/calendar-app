@@ -29,10 +29,9 @@
   let showArchived = $state(false);
 </script>
 
-<Header title="Категории" back={ui.wide ? '#/' : undefined}>
+<Header title="Категории">
   {#snippet actions()}
     <button class="icon-btn" aria-label="Новая категория" onclick={() => (ui.sheet = { kind: 'category', category: null })}><Icon name="plus" size={22} /></button>
-    <a class="icon-btn" href="#/settings" aria-label="Настройки"><Icon name="settings" size={21} /></a>
   {/snippet}
 </Header>
 

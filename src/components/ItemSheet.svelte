@@ -8,7 +8,6 @@
     addToList,
     blockMinutes,
     createFromDraft,
-    deleteItem,
     draftOf,
     endSeries,
     needsScope,
@@ -17,11 +16,12 @@
     type Draft,
     type Slot,
   } from '../lib/actions';
+  import { askDelete } from '../lib/menu';
   import { focusField } from '../lib/keyboard';
   import { INBOX, WORK_CALENDAR, type Item, type Status } from '../lib/model';
   import { describeRule, type Freq } from '../lib/rrule';
   import { app } from '../lib/store.svelte';
-  import { addDays, deviceTz, fmtDuration, fmtWeekdayDay, fromMin, instant, toMin, weekday, WEEKDAYS } from '../lib/time';
+  import { addDays, deviceTz, fmtDuration, fmtWeekdayDay, fromMin, toMin, weekday, WEEKDAYS } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
   import Sheet from './Sheet.svelte';
@@ -36,15 +36,13 @@
     const s = slot ?? { date: '', start: '', end: '' };
     return {
       id: '', date: s.date, start: s.start, end: s.end, days: 1, tz: deviceTz(), title: '', category: category ?? INBOX,
-      status: '', plan: '', moved: 0, at: '', deadline: '', remind: '', parent: parent ?? '', series: '', occurrence: '', note: '',
+      status: '', at: '', deadline: '', remind: '', parent: parent ?? '', series: '', occurrence: '', note: '',
     };
   }
 
   // svelte-ignore state_referenced_locally
   const base: Item = item ?? blank();
   const initial = draftOf(app.model, base);
-  // A new block in time that has begun is a fact: it starts as done.
-  if (isNew && base.date && base.start && instant(base.date, base.start, base.tz) <= app.now) initial.status = 'done';
   let d = $state<Draft>(structuredClone(initial));
   const initialJson = JSON.stringify(initial);
 
@@ -165,17 +163,24 @@
   }
 
   function remove() {
-    if (series) {
-      if (!confirm('Убрать этот экземпляр повтора? Остальные останутся.')) return;
-    } else if (!confirm('Удалить запись совсем? Если она была в плане и не случилась, лучше отметить «Не было».')) return;
-    deleteItem(base);
     ui.close();
+    askDelete(base);
   }
 
   function finishSeries() {
-    if (!confirm('Закончить повтор на этом экземпляре? Следующих не будет, прошлые останутся.')) return;
-    endSeries(base);
-    ui.close();
+    ui.dialog = {
+      text: 'Закончить повтор на этом экземпляре?',
+      note: 'Следующих не будет, прошлые останутся.',
+      buttons: [
+        {
+          label: 'Закончить',
+          run: () => {
+            endSeries(base);
+            ui.close();
+          },
+        },
+      ],
+    };
   }
 
   const freqs: { f: Freq | null; label: string }[] = [
@@ -210,10 +215,7 @@
 
     {#if !isNew || d.date}
       <div class="seg" role="group" aria-label="Статус">
-        <button class:on={d.status === 'done'} onclick={() => setStatusDraft('done')}><Icon name="check" size={16} stroke={2.6} />Сделано</button>
-        {#if d.date}
-          <button class:on={d.status === 'skipped'} onclick={() => setStatusDraft('skipped')}><Icon name="skip" size={16} />Не было</button>
-        {/if}
+        <button class:on={d.status === 'done'} onclick={() => setStatusDraft('done')}><Icon name="check" size={16} stroke={2.6} />{d.status === 'done' ? 'Сделано' : 'Отметить сделанным'}</button>
       </div>
     {/if}
 
@@ -295,10 +297,8 @@
     </div>
     {#if d.remind}<p class="note-hint">Напоминания пока не отправляются: они записываются, а присылать их приложение научится позже.</p>{/if}
 
-    {#if !isNew && (base.plan || base.moved || series)}
+    {#if !isNew && series}
       <div class="facts">
-        {#if base.plan === 'none'}<span>Вне плана</span>{:else if base.plan}<span>По плану {base.plan.replace('-', '–')}</span>{/if}
-        {#if base.moved}<span>Откладывалось: {base.moved}</span>{/if}
         {#if series}<span>Повтор с {series.from}{#if series.until}, до {series.until}{/if}</span>{/if}
       </div>
     {/if}
@@ -354,7 +354,7 @@
 
     {#if !isNew}
       <div class="danger">
-        <button class="btn danger wide" onclick={remove}><Icon name="trash" size={18} />{series ? 'Убрать этот экземпляр' : 'Удалить'}</button>
+        <button class="btn danger wide" onclick={remove}><Icon name="trash" size={18} />Удалить</button>
       </div>
     {/if}
   {:else}

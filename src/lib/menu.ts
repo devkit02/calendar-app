@@ -1,0 +1,64 @@
+// What the context menu of a block does, and the questions about a series it shares with the item sheet and
+// dragging: deleting, another category or another time of an occurrence apply to only it, or to it and the
+// following ones.
+
+import { deleteFollowing, deleteItem, draftOf, moveItem, saveDraft, type Slot } from './actions';
+import type { Item } from './model';
+import { app } from './store.svelte';
+import { ui } from './ui.svelte';
+
+function deleted(opId: string): void {
+  if (!opId) return;
+  ui.flash('Удалено', () => {
+    if (!app.discard(opId)) ui.flash('Уже отправлено: верните запись вручную');
+  });
+}
+
+export function askDelete(i: Item): void {
+  if (!i.series) {
+    deleted(deleteItem(i));
+    return;
+  }
+  ui.dialog = {
+    text: `Удалить повтор «${i.title}»?`,
+    note: 'Отмеченные раньше экземпляры останутся.',
+    buttons: [
+      { label: 'Только этот', run: () => deleted(deleteItem(i)) },
+      { label: 'Этот и все следующие', danger: true, run: () => deleted(deleteFollowing(i)) },
+    ],
+  };
+}
+
+/** A block dragged or stretched. An occurrence of a series that keeps its day asks whether its new time is for
+ *  the following ones too; one moved to another day changes alone. */
+export function askMove(i: Item, slot: Slot): void {
+  if (!i.series || !i.start || !slot.start || slot.date !== i.date) {
+    moveItem(i, slot);
+    return;
+  }
+  if (slot.start === i.start && slot.end === i.end) return;
+  const d = { ...draftOf(app.model, i), start: slot.start, end: slot.end };
+  ui.dialog = {
+    text: `Новое время повтора «${i.title}»: ${slot.start}–${slot.end}`,
+    buttons: [
+      { label: 'Только этот', run: () => moveItem(i, slot) },
+      { label: 'Этот и следующие', run: () => saveDraft(i, d, 'following') },
+    ],
+  };
+}
+
+/** Another category; for an occurrence of a series, only it or the series from it on. */
+export function askCategory(i: Item, category: string): void {
+  const d = { ...draftOf(app.model, i), category };
+  if (!i.series) {
+    saveDraft(i, d, 'one');
+    return;
+  }
+  ui.dialog = {
+    text: `Сменить категорию повтора «${i.title}»?`,
+    buttons: [
+      { label: 'Только этот', run: () => saveDraft(i, d, 'one') },
+      { label: 'Этот и следующие', run: () => saveDraft(i, d, 'following') },
+    ],
+  };
+}

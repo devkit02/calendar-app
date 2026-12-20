@@ -1,6 +1,5 @@
-// What the user does, turned into actions on rows. The rules of plan and fact are in the data README,
-// section «План и факт»: a block added after its start is a fact outside the plan, a time change on the
-// block's day or later keeps the planned time in `plan`, a move to a later day counts in `moved`.
+// What the user does, turned into actions on rows. An item is done only when the user marks it: that confirms
+// it was, at its day and time (data README, «Отметка»). Moving an item changes nothing else.
 
 import type { Row } from './csv';
 import { dayEntries } from './day';
@@ -8,22 +7,13 @@ import { itemRow, newId, seriesRow, type Item, type Model, type Series, type Sta
 import type { Change } from './ops';
 import { describeRule, ruleText, type Rule } from './rrule';
 import { app } from './store.svelte';
-import { addDays, deviceTz, instant, toMin, wallClock } from './time';
+import { addDays, deviceTz, instant, toMin } from './time';
 
 export interface Slot {
   date: string;
   start: string;
   end: string;
   days?: number;
-}
-
-/** Whether a moment in a zone has come. */
-function started(date: string, time: string, tz: string): boolean {
-  return instant(date, time, tz || deviceTz()) <= app.now;
-}
-
-function todayIn(tz: string): string {
-  return wallClock(app.now, tz || deviceTz()).date;
 }
 
 /** «Обед» 2026-12-21 13:30–14:30 */
@@ -40,31 +30,13 @@ function changeOf(m: Model, i: Item, changes: Row, taken: Set<string>): Change {
   return { t: 'item', kind: 'add', row: { ...itemRow(i), id, ...changes } };
 }
 
-/** The new time of an item, with what it means for the plan. */
+/** The new time of an item. An item that gets a date gets the device's zone, one put into a list loses its time. */
 export function retimeChanges(i: Item, slot: Slot): Row {
   const ch: Row = { date: slot.date, start: slot.start, end: slot.end, days: slot.days && slot.days > 1 ? String(slot.days) : '' };
   if (!slot.date) {
     ch.tz = '';
     ch.start = ch.end = ch.days = '';
   } else if (!i.tz) ch.tz = deviceTz();
-  const tz = ch.tz || i.tz;
-  if (i.status === 'done') {
-    // A fact corrected on its day or later: the plan is the time before the first correction.
-    if (slot.date === i.date && i.start && slot.start && !i.plan && (slot.start !== i.start || slot.end !== i.end)) ch.plan = `${i.start}-${i.end}`;
-    return ch;
-  }
-  if (slot.date !== i.date) {
-    if (i.date && (!slot.date || slot.date > i.date)) ch.moved = String(i.moved + 1);
-    // The plan is now the new day.
-    ch.plan = '';
-    // Put from a list into time that has already begun: a fact outside the plan.
-    if (!i.date && slot.date && slot.start && started(slot.date, slot.start, tz)) {
-      ch.status = 'done';
-      ch.plan = 'none';
-    }
-  } else if (i.start && slot.start && (slot.start !== i.start || slot.end !== i.end) && !i.plan && todayIn(tz) >= i.date) {
-    ch.plan = `${i.start}-${i.end}`;
-  }
   return ch;
 }
 
@@ -86,7 +58,7 @@ export function moveItem(i: Item, slot: Slot): void {
   });
 }
 
-const STATUS_VERB: Record<Status, string> = { done: 'Сделано', skipped: 'Не было', cancelled: 'Убрано', '': 'Снова в плане' };
+const STATUS_VERB: Record<Status, string> = { done: 'Сделано', cancelled: 'Убрано', '': 'Отметка снята' };
 
 export function setStatus(i: Item, status: Status): void {
   if (i.work) return;
@@ -100,45 +72,64 @@ export function setStatus(i: Item, status: Status): void {
   app.enqueue({ message: `${STATUS_VERB[status]}: ${describe(i)}`, changes: [changeOf(m, i, ch, new Set())] });
 }
 
-/** Unmarked blocks of a day that are over: what «Остальное — как в плане» marks. */
+/** Unmarked blocks of a day that are over: what «Отметить прошедшее» marks. */
 export function unmarkedBlocks(m: Model, date: string): Item[] {
   return dayEntries(m, date)
     .blocks.filter((b) => !b.fromPrev && !b.item.work && b.item.status === '' && hasEnded(b.item, app.now))
     .map((b) => b.item);
 }
 
-export function restAsPlanned(date: string): number {
+export function markPast(date: string): number {
   const m = app.model;
   const items = unmarkedBlocks(m, date);
   if (!items.length) return 0;
   const taken = new Set<string>();
   app.enqueue({
-    message: `Как в плане: ${date}, блоков: ${items.length}`,
+    message: `Отмечено прошедшее: ${date}, блоков: ${items.length}`,
     changes: items.map((i) => changeOf(m, i, { status: 'done' }, taken)),
   });
   return items.length;
 }
 
-/** Delete a row that should not have been there at all. An occurrence of a series is removed with `cancelled`. */
-export function deleteItem(i: Item): void {
-  if (i.work) return;
+/** Delete an item that wasn't. An occurrence of a series is removed with `cancelled`. */
+export function deleteItem(i: Item): string {
+  if (i.work) return '';
   const m = app.model;
-  if (i.series) {
-    app.enqueue({ message: `Убрано: ${describe(i)}`, changes: [changeOf(m, i, { status: 'cancelled' }, new Set())] });
-    return;
-  }
+  if (i.series) return app.enqueue({ message: `Убрано: ${describe(i)}`, changes: [changeOf(m, i, { status: 'cancelled' }, new Set())] });
   const kids = m.children.get(i.id) ?? [];
-  app.enqueue({
+  return app.enqueue({
     message: `Удаление: ${describe(i)}`,
     // Sub-items stay, without the project.
     changes: [{ t: 'item', kind: 'delete', id: i.id }, ...kids.map((k): Change => ({ t: 'item', kind: 'edit', id: k.id, changes: { parent: '' } }))],
   });
 }
 
+/** Delete a series from this occurrence on: it ends the day before, this occurrence's row goes, and so do the rows
+ *  of later occurrences that aren't marked. Marked ones stay: they are history. */
+export function deleteFollowing(i: Item): string {
+  const m = app.model;
+  const s = m.seriesById.get(i.series);
+  if (!s || !i.occurrence) return '';
+  const changes: Change[] = [{ t: 'series', kind: 'edit', id: s.id, changes: { until: addDays(i.occurrence, -1) } }];
+  for (const o of m.overrides.values()) {
+    if (o.series !== s.id || o.occurrence < i.occurrence) continue;
+    if (o.id === i.id || o.status !== 'done') changes.push({ t: 'item', kind: 'delete', id: o.id });
+  }
+  return app.enqueue({ message: `Повтор удалён с ${i.occurrence}: «${s.title}»`, changes });
+}
+
+/** A copy of an item at the same time, not marked; a copy of a series occurrence is a plain item. */
+export function duplicateItem(i: Item): string {
+  if (i.work) return '';
+  const m = app.model;
+  const row = itemRow({ ...i, id: newId(m), status: '', series: '', occurrence: '', virtual: undefined });
+  return app.enqueue({ message: `Копия: ${describe(i)}`, changes: [{ t: 'item', kind: 'add', row }] });
+}
+
 export function addToList(title: string, category: string, parent = ''): void {
   const m = app.model;
   const row = itemRow({
-    id: newId(m), date: '', start: '', end: '', days: 1, tz: '', title: title.trim(), category, status: '', plan: '', moved: 0,
+    id: newId(m), date: '', start: '', end: '', days: 1, tz: '', title: title.trim(), category, status: '',
     at: '', deadline: '', remind: '', parent, series: '', occurrence: '', note: '',
   });
   app.enqueue({ message: `В список: «${row.title}»`, changes: [{ t: 'item', kind: 'add', row }] });
@@ -253,18 +244,13 @@ export function createFromDraft(d: Draft): void {
   }
   const item = toFields(d, slot, slot.date ? tz : '');
   item.id = newId(m);
-  // Added after its start: a fact outside the plan.
-  if (slot.date && slot.start && started(slot.date, slot.start, tz) && d.status !== 'skipped') {
-    item.status = 'done';
-    item.plan = 'none';
-  }
   app.enqueue({ message: `Новое: ${describe(item)}`, changes: [{ t: 'item', kind: 'add', row: itemRow(item) }] });
 }
 
 function toFields(d: Draft, slot: Slot, tz: string): Item {
   return {
     id: '', date: slot.date, start: slot.start, end: slot.end, days: slot.days ?? 1, tz, title: d.title.trim(), category: d.category,
-    status: d.status, plan: '', moved: 0, at: d.allDay ? '' : d.at, deadline: d.deadline, remind: d.remind,
+    status: d.status, at: d.allDay ? '' : d.at, deadline: d.deadline, remind: d.remind,
     parent: d.parent, series: '', occurrence: '', note: d.note,
   };
 }
@@ -286,8 +272,8 @@ export function saveDraft(i: Item, d: Draft, scope: 'one' | 'following'): void {
       rule: ruleText(d.rule), from: slot.date, until: d.until, remind: d.remind, note: d.note,
     };
     const changes: Change[] = [{ t: 'series', kind: 'add', row }];
-    // A row that is only a plan is replaced by the series; one with a history becomes its first occurrence.
-    if (!i.status && !i.plan && !i.moved) changes.push({ t: 'item', kind: 'delete', id: i.id });
+    // A row not marked yet is replaced by the series; a marked one becomes its first occurrence.
+    if (!i.status) changes.push({ t: 'item', kind: 'delete', id: i.id });
     else changes.push({ t: 'item', kind: 'edit', id: i.id, changes: { ...plainChanges(i, d), status: d.status, series: sid, occurrence: i.date } });
     app.enqueue({ message: `Повтор: «${row.title}», ${describeRule(d.rule, slot.date).toLowerCase()}`, changes });
     return;
@@ -334,7 +320,8 @@ export function saveDraft(i: Item, d: Draft, scope: 'one' | 'following'): void {
   if (!i.virtual) changes.push({ t: 'item', kind: 'edit', id: i.id, changes: { ...template, ...specific, series: sid } });
   else if (Object.keys(specific).length) changes.push(changeOf(m, { ...i, series: sid }, { ...template, ...specific }, taken));
   const what = d.rule ? describeRule(d.rule, occ <= s.from ? s.from : occ).toLowerCase() : '';
-  app.enqueue({ message: `Повтор с ${occ}: «${d.title.trim()}»${what ? ', ' + what : ''}`, changes });
+  const time = !d.allDay && d.start ? ` ${d.start}–${d.end}` : '';
+  app.enqueue({ message: `Повтор с ${occ}: «${d.title.trim()}»${time}${what ? ', ' + what : ''}`, changes });
 }
 
 function pick(r: Row, keys: string[]): Row {

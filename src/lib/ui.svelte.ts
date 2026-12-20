@@ -1,8 +1,21 @@
-// Interface state: the open sheet, the planning tray, the item waiting for a slot, toasts.
+// Interface state: the open sheet, the context menu, a question, the planning tray, the item waiting for a slot, toasts.
 
 import type { Category, Item } from './model';
 import type { Slot } from './actions';
 import { primeKeyboard } from './keyboard';
+
+/** A question with buttons over everything, e.g. which occurrences of a series to delete. */
+export interface Dialog {
+  text: string;
+  note?: string;
+  buttons: { label: string; danger?: boolean; run: () => void }[];
+}
+
+export interface Toast {
+  text: string;
+  /** «Вернуть»: takes the action back while it hasn't been sent. */
+  undo?: () => void;
+}
 
 export type SheetState =
   | { kind: 'item'; item: Item }
@@ -13,16 +26,34 @@ export type SheetState =
   | { kind: 'category'; category: Category | null };
 
 const PANEL_KEY = 'calendar.panel';
+const HOURS_KEY = 'calendar.hours';
+
+/** The hours the time strips show in full, in minutes: the rest shrinks into a thin band. Kept per device. */
+function loadHours(): { from: number; to: number } {
+  try {
+    const h = JSON.parse(localStorage.getItem(HOURS_KEY) ?? '');
+    if (h.from >= 0 && h.to <= 1440 && h.to - h.from >= 60) return { from: h.from, to: h.to };
+  } catch {
+    // Nothing saved yet.
+  }
+  return { from: 8 * 60, to: 24 * 60 };
+}
 
 class UI {
   sheet = $state<SheetState | null>(null);
-  toast = $state<string | null>(null);
+  toast = $state<Toast | null>(null);
+  dialog = $state<Dialog | null>(null);
+  /** The context menu of a block: right click on a computer. */
+  menu = $state<{ item: Item; x: number; y: number } | null>(null);
   /** The planning tray on the phone, the side panel on a computer. */
   planning = $state(localStorage.getItem(PANEL_KEY) === '1');
   /** The list the tray shows. */
   planCategory = $state('inbox');
   /** A list item picked in the tray on the phone: the next tap on the day puts it there. */
   armed = $state<Item | null>(null);
+  hours = $state(loadHours());
+  /** The visible hours are being chosen: the strips show the whole day with two handles. */
+  editingHours = $state(false);
   /** A computer screen: the week. Narrower: the day. */
   wide = $state(false);
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -53,10 +84,20 @@ class UI {
     localStorage.setItem(PANEL_KEY, on ? '1' : '0');
   }
 
-  flash(msg: string): void {
-    this.toast = msg;
+  setHours(from: number, to: number): void {
+    this.hours = { from, to };
+    localStorage.setItem(HOURS_KEY, JSON.stringify(this.hours));
+  }
+
+  flash(text: string, undo?: () => void): void {
+    this.toast = { text, undo };
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => (this.toast = null), 2600);
+    this.timer = setTimeout(() => (this.toast = null), undo ? 6000 : 2600);
+  }
+
+  hideToast(): void {
+    clearTimeout(this.timer);
+    this.toast = null;
   }
 }
 

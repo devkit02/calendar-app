@@ -1,12 +1,13 @@
 <script lang="ts">
-  // All-day items of one day: a column of chips. A chip can be dragged into time or to another day.
+  // All-day items of one day: a column of chips. A chip can be dragged into time or to another day; a done one fades,
+  // a meeting of the work calendar fades once its last day is over. A right click opens the chip's menu.
 
   import { setStatus } from '../lib/actions';
   import { dayEntries } from '../lib/day';
   import { drag } from '../lib/drag.svelte';
   import { colorOf, itemKey, type Item } from '../lib/model';
   import { app } from '../lib/store.svelte';
-  import { daysBetween } from '../lib/time';
+  import { addDays, daysBetween } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
@@ -14,6 +15,11 @@
 
   const items = $derived(dayEntries(app.model, date).allDay);
   const over = $derived(drag.preview?.allDay && drag.preview.date === date);
+
+  function menu(e: MouseEvent, i: Item) {
+    e.preventDefault();
+    if (!i.work) ui.menu = { item: i, x: e.clientX, y: e.clientY };
+  }
 
   function down(e: PointerEvent, i: Item) {
     if ((e.target as HTMLElement).closest('.mark')) return;
@@ -28,12 +34,13 @@
     <div
       class="chip"
       class:done={i.status === 'done'}
-      class:skipped={i.status === 'skipped'}
+      class:faded={i.status === 'done' || (!!i.work && addDays(i.date, i.days) <= app.today)}
       class:tentative={i.work === 'maybe' || i.work === 'invited'}
       style:--c={colorOf(app.model, i.category)}
       role="button"
       tabindex="0"
       onpointerdown={(e) => down(e, i)}
+      oncontextmenu={(e) => menu(e, i)}
       onkeydown={(e) => e.key === 'Enter' && ui.openItem(i)}>
       {#if !i.work}
         <button class="mark" aria-label={i.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={() => setStatus(i, i.status === 'done' ? '' : 'done')}>
@@ -81,9 +88,8 @@
     outline: 1.5px dashed color-mix(in srgb, var(--c) 80%, var(--text));
     outline-offset: -1.5px;
   }
-  .chip.skipped {
+  .chip.faded {
     opacity: 0.45;
-    text-decoration: line-through;
   }
   .title {
     flex: 1;

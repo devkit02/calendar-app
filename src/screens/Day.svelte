@@ -1,6 +1,8 @@
 <script lang="ts">
-  // The day on the phone: one strip of time. A swipe sideways goes to the next or previous day,
-  // the week strip at the top jumps to a day of the week.
+  // The day on the phone: one strip of time. A swipe sideways over the day slides it out and the next or previous
+  // one in, following the finger; when that crosses into another week, the week strip slides along. A swipe over
+  // the week strip goes to the next or previous week: its Monday, or today in the current week.
+  // A dot under a date: that day has blocks that are over and not marked yet.
 
   import { tick } from 'svelte';
   import AllDay from '../components/AllDay.svelte';
@@ -8,47 +10,135 @@
   import Icon from '../components/Icon.svelte';
   import SyncButton from '../components/SyncButton.svelte';
   import Timeline from '../components/Timeline.svelte';
-  import { restAsPlanned, unmarkedBlocks } from '../lib/actions';
+  import { markPast, unmarkedBlocks } from '../lib/actions';
   import { dayEntries } from '../lib/day';
+  import { drag } from '../lib/drag.svelte';
   import { INBOX } from '../lib/model';
   import { router } from '../lib/router.svelte';
+  import { currentScale } from '../lib/scale';
   import { app } from '../lib/store.svelte';
-  import { addDays, fmtRelDay, fmtWeekdayDay, isDate, mondayOf, WEEKDAYS } from '../lib/time';
+  import { addDays, fmtRelDay, fmtWeekdayDay, isDate, mondayOf, weekday, WEEKDAYS } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
 
   const PPM = 1; // px per minute: an hour is 60px
+  const SLIDE_MS = 260;
 
   const date = $derived(isDate(router.params.d ?? '') ? router.params.d! : app.today);
-  const week = $derived(Array.from({ length: 7 }, (_, i) => addDays(mondayOf(date), i)));
-  const unmarked = $derived(unmarkedBlocks(app.model, date).length);
-  const hasAllDay = $derived(dayEntries(app.model, date).allDay.length > 0);
+  const days = $derived([addDays(date, -1), date, addDays(date, 1)]);
+  const monday = $derived(mondayOf(date));
+  const weeks = $derived([addDays(monday, -7), monday, addDays(monday, 7)]);
   const inboxCount = $derived(app.model.undated.filter((i) => i.category === INBOX && i.status === '').length);
+
+  function weekOf(m: string): string[] {
+    return Array.from({ length: 7 }, (_, i) => addDays(m, i));
+  }
 
   function go(d: string) {
     router.replace('/', d === app.today ? {} : { d });
   }
 
-  // Sideways swipes over the time strip change the day.
-  let x0 = 0;
-  let y0 = 0;
-  let tracking = false;
-  function touchStart(e: TouchEvent) {
-    tracking = e.touches.length === 1;
-    x0 = e.touches[0].clientX;
-    y0 = e.touches[0].clientY;
-  }
-  function touchEnd(e: TouchEvent) {
-    if (!tracking) return;
-    tracking = false;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - x0;
-    const dy = t.clientY - y0;
-    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.8) go(addDays(date, dx < 0 ? 1 : -1));
+  function asPlanned(d: string) {
+    const n = markPast(d);
+    if (n) ui.flash(`Отмечено: ${n}`);
   }
 
-  function asPlanned() {
-    const n = restAsPlanned(date);
-    if (n) ui.flash(`Отмечено как в плане: ${n}`);
+  // ——— Swipes ———
+  // dayDx and weekDx: how far the day and the week strip are pulled sideways, px. sliding: they animate.
+  let width = $state(375);
+  let dayDx = $state(0);
+  let weekDx = $state(0);
+  let sliding = $state(false);
+  // The heights of the all-day rows: the row takes the height of the shown day's.
+  let allDayH = $state<Record<string, number>>({});
+
+  let target: 'day' | 'week' | null = null;
+  let axis: 'x' | 'y' | null = null;
+  let x0 = 0;
+  let y0 = 0;
+  let t0 = 0;
+
+  /** The week strip follows the day when the day's neighbour on that side is in another week. */
+  function crossesWeek(dx: number): boolean {
+    return (dx < 0 && weekday(date) === 6) || (dx > 0 && weekday(date) === 0);
+  }
+
+  function start(e: TouchEvent, what: 'day' | 'week') {
+    if (sliding || e.touches.length !== 1) return;
+    target = what;
+    axis = null;
+    x0 = e.touches[0].clientX;
+    y0 = e.touches[0].clientY;
+    t0 = performance.now();
+  }
+
+  function move(e: TouchEvent) {
+    if (!target) return;
+    // A block is being dragged: the swipe is off.
+    if (drag.active) {
+      target = null;
+      dayDx = weekDx = 0;
+      return;
+    }
+    const dx = e.touches[0].clientX - x0;
+    const dy = e.touches[0].clientY - y0;
+    if (!axis) {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+    }
+    if (axis !== 'x') return;
+    if (e.cancelable) e.preventDefault();
+    if (target === 'day') {
+      dayDx = dx;
+      weekDx = crossesWeek(dx) ? dx : 0;
+    } else weekDx = dx;
+  }
+
+  function end() {
+    if (!target) return;
+    const what = target;
+    target = null;
+    if (axis !== 'x') return;
+    const dx = what === 'day' ? dayDx : weekDx;
+    const fast = Math.abs(dx) / Math.max(1, performance.now() - t0) > 0.45;
+    const dir = Math.abs(dx) > width * 0.22 || (fast && Math.abs(dx) > 30) ? (dx < 0 ? 1 : -1) : 0;
+    slide(what, dir);
+  }
+
+  /** Finish a swipe: slide to the neighbour (dir ±1) or back (0), then show the new day. */
+  function slide(what: 'day' | 'week', dir: number) {
+    sliding = true;
+    if (what === 'day') {
+      dayDx = -dir * width;
+      weekDx = dir && crossesWeek(-dir) ? -dir * width : 0;
+    } else weekDx = -dir * width;
+    setTimeout(() => {
+      if (dir) {
+        if (what === 'day') go(addDays(date, dir));
+        else {
+          const next = addDays(monday, 7 * dir);
+          go(mondayOf(app.today) === next ? app.today : next);
+        }
+      }
+      sliding = false;
+      dayDx = weekDx = 0;
+    }, SLIDE_MS);
+  }
+
+  // touchmove must be able to stop the page from scrolling sideways: a listener that isn't passive.
+  function swipeable(node: HTMLElement, what: 'day' | 'week') {
+    const s = (e: TouchEvent) => start(e, what);
+    node.addEventListener('touchstart', s, { passive: true });
+    node.addEventListener('touchmove', move, { passive: false });
+    node.addEventListener('touchend', end);
+    node.addEventListener('touchcancel', end);
+    return {
+      destroy() {
+        node.removeEventListener('touchstart', s);
+        node.removeEventListener('touchmove', move);
+        node.removeEventListener('touchend', end);
+        node.removeEventListener('touchcancel', end);
+      },
+    };
   }
 
   // On opening, once the data is there (the header grows with all-day items), the time strip shows
@@ -60,7 +150,7 @@
     void tick().then(() => {
       const d = new Date(app.now);
       const min = date === app.today ? d.getHours() * 60 + d.getMinutes() - 90 : 7 * 60;
-      window.scrollTo(0, Math.max(0, min * PPM));
+      window.scrollTo(0, Math.max(0, currentScale(PPM).y(min)));
     });
   });
 </script>
@@ -79,26 +169,47 @@
     </button>
     <SyncButton />
   </div>
-  <div class="week">
-    {#each week as d, i (d)}
-      <button class="wd" class:sel={d === date} class:today={d === app.today} onclick={() => go(d)}>
-        <span class="wn">{WEEKDAYS[i]}</span>
-        <span class="num">{Number(d.slice(8))}</span>
-      </button>
-    {/each}
-  </div>
-  {#if hasAllDay || unmarked}
-    <div class="allday">
-      {#if hasAllDay}<AllDay {date} />{/if}
-      {#if unmarked}
-        <button class="rest" onclick={asPlanned}><Icon name="checks" size={16} />Остальное — как в плане · {unmarked}</button>
-      {/if}
+  <div class="viewport week-strip" use:swipeable={'week'}>
+    <div class="track" class:sliding style:transform="translateX(calc(-100% + {weekDx}px))">
+      {#each weeks as w (w)}
+        <div class="week">
+          {#each weekOf(w) as d, i (d)}
+            <button class="wd" class:sel={d === date} class:today={d === app.today} onclick={() => go(d)}>
+              <span class="wn">{WEEKDAYS[i]}</span>
+              <span class="num">{Number(d.slice(8))}</span>
+              <span class="dot" class:on={unmarkedBlocks(app.model, d).length > 0}></span>
+            </button>
+          {/each}
+        </div>
+      {/each}
     </div>
-  {/if}
+  </div>
+  <div class="viewport allday-strip" use:swipeable={'day'} style:height="{allDayH[date] ?? 0}px">
+    <div class="track top" class:sliding style:transform="translateX(calc(-100% + {dayDx}px))">
+      {#each days as d (d)}
+        {@const unmarked = unmarkedBlocks(app.model, d).length}
+        {@const hasAllDay = dayEntries(app.model, d).allDay.length > 0}
+        <div class="pane" bind:clientHeight={allDayH[d]}>
+          {#if hasAllDay || unmarked}
+            <div class="allday">
+              {#if hasAllDay}<AllDay date={d} />{/if}
+              {#if unmarked}
+                <button class="rest" onclick={() => asPlanned(d)}><Icon name="checks" size={16} />Отметить прошедшее · {unmarked}</button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+      {/each}
+    </div>
+  </div>
 </header>
 
-<div class="day" role="presentation" ontouchstart={touchStart} ontouchend={touchEnd} class:with-tray={ui.planning}>
-  <Timeline dates={[date]} ppm={PPM} />
+<div class="viewport day" class:with-tray={ui.planning} bind:clientWidth={width} use:swipeable={'day'}>
+  <div class="track top" class:sliding style:transform="translateX(calc(-100% + {dayDx}px))">
+    {#each days as d (d)}
+      <div class="pane"><Timeline dates={[d]} ppm={PPM} /></div>
+    {/each}
+  </div>
 </div>
 
 {#if ui.planning}
@@ -178,10 +289,31 @@
     line-height: 20px;
     border: 2px solid var(--bg);
   }
+  /* Three panes side by side, the middle one shown: the previous, the current and the next day or week. */
+  .viewport {
+    overflow: hidden;
+  }
+  .track {
+    display: flex;
+    will-change: transform;
+  }
+  .track.top {
+    align-items: flex-start;
+  }
+  .track.sliding {
+    transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .track > * {
+    flex: none;
+    width: 100%;
+  }
+  .week-strip {
+    margin: 6px -12px 0;
+  }
   .week {
     display: flex;
     justify-content: space-between;
-    margin-top: 6px;
+    padding: 0 12px;
   }
   .wd {
     flex: 1;
@@ -210,6 +342,15 @@
   .wd.today .num {
     color: var(--now);
   }
+  .dot {
+    width: 5px;
+    height: 5px;
+    margin-top: 1px;
+    border-radius: 50%;
+  }
+  .dot.on {
+    background: var(--text-2);
+  }
   .wd.sel .num {
     background: var(--text);
     color: var(--bg);
@@ -218,8 +359,12 @@
     background: var(--now);
     color: #fff;
   }
+  .allday-strip {
+    margin: 0 -12px;
+    transition: height 0.2s;
+  }
   .allday {
-    margin-top: 6px;
+    padding: 6px 12px 0;
     max-height: 30vh;
     overflow-y: auto;
   }
@@ -236,7 +381,11 @@
     font-weight: 650;
   }
   .day {
-    padding: 12px 8px 24px 0;
+    padding: 12px 0 24px;
+    touch-action: pan-y;
+  }
+  .day .pane {
+    padding-right: 8px;
   }
   .day.with-tray {
     padding-bottom: 46vh;

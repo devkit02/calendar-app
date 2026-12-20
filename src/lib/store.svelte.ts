@@ -149,20 +149,25 @@ class AppState {
     return { token: s.token.trim(), owner: s.owner.trim(), repo: s.repo.trim(), branch: s.branch.trim() };
   }
 
-  async enqueue(op: NewOp): Promise<void> {
-    if (!op.changes.length) return;
+  /** Queue an action; returns its id, empty for an action that changes nothing. */
+  enqueue(op: NewOp): string {
+    if (!op.changes.length) return '';
     // Rows may come from a form's reactive state: the queue keeps plain copies.
     const plain = $state.snapshot(op) as NewOp;
-    this.outbox = [...this.outbox, { ...plain, opId: crypto.randomUUID(), createdAt: Date.now() }];
-    await idbSet('outbox', this.outbox);
+    const opId = crypto.randomUUID();
+    this.outbox = [...this.outbox, { ...plain, opId, createdAt: Date.now() }];
+    void idbSet('outbox', this.outbox);
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.sync(), QUIET_MS);
+    return opId;
   }
 
-  /** Drop an unsent action without sending it. */
-  async discard(opId: string): Promise<void> {
+  /** Drop an unsent action without sending it. False when it is no longer waiting: sent or being sent. */
+  discard(opId: string): boolean {
+    if (this.syncing || !this.outbox.some((o) => o.opId === opId)) return false;
     this.outbox = this.outbox.filter((o) => o.opId !== opId);
-    await idbSet('outbox', this.outbox);
+    void idbSet('outbox', this.outbox);
+    return true;
   }
 
   dismissNotice(i: number): void {

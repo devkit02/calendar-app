@@ -6,14 +6,18 @@
 // while dragging, the page doesn't scroll (touchmove is cancelled).
 //
 // Where the pointer is comes from the elements under it: a day column carries data-day, an all-day cell
-// data-allday, a list data-list. The minute is the pointer's height within the column.
+// data-allday, a list data-list. The minute is the pointer's height within the column, on the column's scale
+// (data-ppm, scale.ts): hidden hours are thin bands.
 
 import { moveItem } from './actions';
 import type { Item } from './model';
 import { ui } from './ui.svelte';
+import { askMove } from './menu';
+import { currentScale } from './scale';
 import { fromMin } from './time';
 
-export type DragMode = 'move' | 'resize' | 'create' | 'place';
+/** resize moves the end of a block, resize-start its start. */
+export type DragMode = 'move' | 'resize' | 'resize-start' | 'create' | 'place';
 
 export interface Preview {
   date: string;
@@ -53,7 +57,7 @@ function hitAt(x: number, y: number): Hit | null {
   if (el.dataset.list !== undefined) return { kind: 'list', date: '', min: 0 };
   if (el.dataset.allday) return { kind: 'allday', date: el.dataset.allday, min: 0 };
   const r = el.getBoundingClientRect();
-  const min = Math.max(0, Math.min(1440, ((y - r.top) / r.height) * 1440));
+  const min = Math.max(0, Math.min(1440, currentScale(Number(el.dataset.ppm) || 1).min(y - r.top)));
   return { kind: 'time', date: el.dataset.day!, min };
 }
 
@@ -183,6 +187,11 @@ class Drag {
         this.preview = { date: hit.date, start, end: start + len, allDay: false };
         break;
       }
+      case 'resize-start': {
+        const end = s.end ?? 1440;
+        this.preview = { date: s.date ?? hit.date, start: Math.max(0, Math.min(end - SNAP, snap(hit.min))), end, allDay: false };
+        break;
+      }
       case 'resize': {
         const start = s.start ?? 0;
         this.preview = { date: s.date ?? hit.date, start, end: Math.max(start + SNAP, Math.min(1440, snap(hit.min))), allDay: false };
@@ -203,7 +212,7 @@ class Drag {
     const p = this.preview;
     if (!s) return;
     if (this.overList && s.item) {
-      if (s.item.series) ui.flash('Повтор не убрать в список: его можно отметить «Не было» или убрать.');
+      if (s.item.series) ui.flash('Повтор не убрать в список: его экземпляр можно только удалить.');
       else if (s.item.date) moveItem(s.item, { date: '', start: '', end: '' });
       return;
     }
@@ -214,7 +223,8 @@ class Drag {
     }
     if (!s.item) return;
     if (p.allDay) moveItem(s.item, { date: p.date, start: '', end: '', days: s.item.start ? 1 : s.item.days });
-    else moveItem(s.item, { date: p.date, start: fromMin(p.start), end: fromMin(p.end) });
+    else if (s.mode === 'place') moveItem(s.item, { date: p.date, start: fromMin(p.start), end: fromMin(p.end) });
+    else askMove(s.item, { date: p.date, start: fromMin(p.start), end: fromMin(p.end) });
     if (s.mode === 'place') ui.armed = null;
   }
 

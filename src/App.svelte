@@ -3,7 +3,10 @@
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
   import CategorySheet from './components/CategorySheet.svelte';
   import Icon from './components/Icon.svelte';
+  import ContextMenu from './components/ContextMenu.svelte';
+  import Dialog from './components/Dialog.svelte';
   import ItemSheet from './components/ItemSheet.svelte';
+  import Rail from './components/Rail.svelte';
   import TabBar from './components/TabBar.svelte';
   import WorkSheet from './components/WorkSheet.svelte';
   import { drag } from './lib/drag.svelte';
@@ -70,7 +73,7 @@
     {/if}
   </main>
 
-  {#if !ui.wide}<TabBar />{/if}
+  {#if ui.wide}<Rail />{:else}<TabBar />{/if}
 
   {#if sheet?.kind === 'item'}
     {#key sheet}
@@ -94,8 +97,28 @@
     <div class="ghost" style:left="{drag.pointer.x}px" style:top="{drag.pointer.y}px">{drag.active.item.title}</div>
   {/if}
 
+  {#if ui.menu}
+    {#key ui.menu}
+      <ContextMenu item={ui.menu.item} x={ui.menu.x} y={ui.menu.y} />
+    {/key}
+  {/if}
+
+  {#if ui.dialog}
+    <Dialog dialog={ui.dialog} />
+  {/if}
+
   {#if ui.toast}
-    <div class="toast" role="status">{ui.toast}</div>
+    <div class="toast" role="status">
+      <span>{ui.toast.text}</span>
+      {#if ui.toast.undo}
+        <button
+          onclick={() => {
+            const undo = ui.toast?.undo;
+            ui.hideToast();
+            undo?.();
+          }}>Вернуть</button>
+      {/if}
+    </div>
   {/if}
 
   {#if $needRefresh}
@@ -117,6 +140,7 @@
   }
   .shell.wide {
     padding-bottom: 0;
+    padding-left: var(--rail);
   }
   .shell.wide.calendar {
     height: 100dvh;
@@ -168,6 +192,13 @@
     font-weight: 550;
     box-shadow: var(--shadow-lg);
     animation: pop 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .toast button {
+    color: color-mix(in srgb, var(--accent) 55%, var(--bg));
+    font-weight: 700;
   }
   .wide .toast {
     bottom: 32px;

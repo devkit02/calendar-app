@@ -31,9 +31,11 @@
   /* Height of the screen header: sticky elements under it stop here. */
   --header-h: calc(var(--safe-top) + var(--edge-blur) + 62px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* The tab bar: its tabs' height, and all of it above the bottom edge. */
+  /* The floating tab bar on the phone: its tabs' height, and how much of the screen bottom it takes up. */
   --tabbar-h: 46px;
-  --tabbar: calc(var(--tabbar-h) + 10px + var(--safe-bottom));
+  --tabbar: calc(var(--tabbar-h) + 22px + var(--safe-bottom));
+  /* The icon panel on the left of a computer screen. */
+  --rail: 60px;
 
 
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
