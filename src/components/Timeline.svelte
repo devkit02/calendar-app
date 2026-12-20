@@ -9,7 +9,7 @@
 
   import { tick } from 'svelte';
   import { moveItem } from '../lib/actions';
-  import { dayEntries } from '../lib/day';
+  import { dayEntries, HEADER_PX, layout } from '../lib/day';
   import { drag } from '../lib/drag.svelte';
   import { colorOf } from '../lib/model';
   import { BAND, currentScale, fmtHour } from '../lib/scale';
@@ -21,7 +21,7 @@
   let { dates, ppm, scroller }: { dates: string[]; ppm: number; scroller?: HTMLElement | null } = $props();
 
   const scale = $derived(currentScale(ppm));
-  const days = $derived(dates.map((date) => ({ date, blocks: dayEntries(app.model, date).blocks })));
+  const days = $derived(dates.map((date) => ({ date, blocks: layout(dayEntries(app.model, date).blocks, HEADER_PX / ppm) })));
   const nowDate = $derived(localDate(new Date(app.now)));
   const nowMin = $derived.by(() => {
     const d = new Date(app.now);
@@ -275,6 +275,8 @@
     min-width: 0;
     border-left: 1px solid var(--line);
     touch-action: pan-y;
+    /* Blocks stack inside the column by depth; the now line and the drag preview stay above them all. */
+    isolation: isolate;
   }
   .col.armed {
     cursor: copy;
@@ -282,7 +284,7 @@
   }
   .preview {
     position: absolute;
-    z-index: 5;
+    z-index: 300;
     left: 1px;
     right: 2px;
     padding: 3px 7px;
@@ -295,7 +297,7 @@
   }
   .now {
     position: absolute;
-    z-index: 4;
+    z-index: 200;
     left: -1px;
     right: 0;
     height: 2px;

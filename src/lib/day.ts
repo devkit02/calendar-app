@@ -1,11 +1,11 @@
-// What a day shows: all-day items and timed blocks, series occurrences included, and how blocks
-// that overlap share the width of the column.
+// What a day shows: all-day items and timed blocks, series occurrences included, and how blocks that overlap are
+// laid out in the column.
 
 import { virtualItem, type Item, type Model } from './model';
 import { occursOn } from './rrule';
 import { addDays, daysBetween, toMin } from './time';
 
-export interface Block {
+export interface Span {
   item: Item;
   /** Minutes from the day's midnight. */
   start: number;
@@ -14,13 +14,22 @@ export interface Block {
   fromPrev: boolean;
   /** The block goes on past midnight into the next day. */
   toNext: boolean;
-  col: number;
-  cols: number;
+}
+
+/** A block with its place among the blocks it overlaps; see layout. */
+export interface Block extends Span {
+  /** How many blocks it lies on top of, nested: each level is indented from the left. */
+  depth: number;
+  /** Its step among blocks that start together: step k of n covers the column from k/n to the right edge. */
+  slot: number;
+  slots: number;
+  /** The first later step that covers this block's title and time: the text keeps to the part before it. */
+  cover: number;
 }
 
 export interface DayEntries {
   allDay: Item[];
-  blocks: Block[];
+  blocks: Span[];
 }
 
 /** How long a block is drawn at least, in minutes: a moment (start = end) still needs room for its title. */
@@ -43,7 +52,7 @@ function crossesMidnight(i: Item): boolean {
 
 export function dayEntries(m: Model, date: string): DayEntries {
   const allDay: Item[] = [];
-  const raw: Omit<Block, 'col' | 'cols'>[] = [];
+  const blocks: Span[] = [];
   for (const i of itemsOn(m, date)) {
     if (i.status === 'cancelled') continue;
     if (!i.start) {
@@ -53,47 +62,73 @@ export function dayEntries(m: Model, date: string): DayEntries {
     const s = toMin(i.start);
     const crosses = crossesMidnight(i);
     const e = !i.end ? s : crosses ? 1440 : toMin(i.end);
-    raw.push({ item: i, start: s, end: e, fromPrev: false, toNext: crosses && i.end !== '00:00' });
+    blocks.push({ item: i, start: s, end: e, fromPrev: false, toNext: crosses && i.end !== '00:00' });
   }
   // The tail of yesterday's blocks that end after midnight.
   for (const i of itemsOn(m, addDays(date, -1))) {
     if (i.status === 'cancelled' || !crossesMidnight(i) || i.end === '00:00') continue;
-    raw.push({ item: i, start: 0, end: toMin(i.end), fromPrev: true, toNext: false });
+    blocks.push({ item: i, start: 0, end: toMin(i.end), fromPrev: true, toNext: false });
   }
   for (const i of m.spanning) {
     const d = daysBetween(i.date, date);
     if (d > 0 && d < i.days && i.status !== 'cancelled') allDay.push(i);
   }
-  return { allDay, blocks: layout(raw) };
+  return { allDay, blocks };
 }
 
-/** Blocks that overlap stand side by side: each gets a column in its group of overlapping blocks. */
-function layout(raw: Omit<Block, 'col' | 'cols'>[]): Block[] {
-  const sorted = raw
-    .map((b) => ({ ...b, col: 0, cols: 1 }))
-    .sort((a, b) => a.start - b.start || b.end - a.end);
-  const out: Block[] = [];
-  let group: Block[] = [];
-  let colEnds: number[] = [];
-  let groupEnd = -1;
-  const close = () => {
-    for (const b of group) b.cols = colEnds.length;
-    out.push(...group);
-    group = [];
-    colEnds = [];
-  };
-  for (const b of sorted) {
-    const end = Math.max(b.end, b.start + MIN_SPAN);
-    if (b.start >= groupEnd && group.length) close();
-    let col = colEnds.findIndex((e) => e <= b.start);
-    if (col < 0) {
-      col = colEnds.length;
-      colEnds.push(end);
-    } else colEnds[col] = end;
-    b.col = col;
-    group.push(b);
-    groupEnd = Math.max(groupEnd, end);
+/** The height of a block's title and time, in px: a block nests on top of another only below it. */
+export const HEADER_PX = 34;
+
+/**
+ * Overlapping blocks lie on top of each other, so a long block keeps the whole width and each block shows its title and
+ * time:
+ * - a block that starts below the title and time of the blocks under it nests on top of them, indented from the left
+ *   by its depth;
+ * - blocks that start closer together than that step: the longest lies at the bottom with the whole width, each next
+ *   one covers the column from its step to the right edge, and the text of the ones below keeps to the uncovered part.
+ *   A block uses the room a shorter one leaves once that one is over.
+ * headerMin is HEADER_PX in minutes at the column's scale.
+ */
+export function layout(spans: Span[], headerMin: number): Block[] {
+  interface Group {
+    depth: number;
+    members: Block[];
   }
-  if (group.length) close();
-  return out;
+  const endOf = (b: Span) => Math.max(b.end, b.start + MIN_SPAN);
+  const overlap = (a: Span, b: Span) => a.start < endOf(b) && b.start < endOf(a);
+  const placed: { b: Block; g: Group }[] = [];
+  const groups: Group[] = [];
+  for (const span of [...spans].sort((a, b) => a.start - b.start || b.end - a.end)) {
+    const b: Block = { ...span, depth: 0, slot: 0, slots: 1, cover: 1 };
+    const under = placed.filter((p) => overlap(p.b, b));
+    // The block under it that started last: if this one starts within its title, they step; otherwise it nests.
+    let last: (typeof placed)[number] | undefined;
+    for (const p of under) if (!last || p.b.start >= last.b.start) last = p;
+    let g: Group;
+    if (last && b.start - last.b.start < headerMin) g = last.g;
+    else {
+      g = { depth: under.length ? Math.max(...under.map((p) => p.g.depth)) + 1 : 0, members: [] };
+      groups.push(g);
+    }
+    g.members.push(b);
+    placed.push({ b, g });
+  }
+  for (const g of groups) {
+    // Longer blocks lie lower; blocks that don't overlap share a step.
+    const steps: Block[][] = [];
+    const bySize = [...g.members].sort((a, b) => endOf(b) - b.start - (endOf(a) - a.start) || a.start - b.start);
+    for (const b of bySize) {
+      let k = steps.findIndex((step) => step.every((o) => !overlap(o, b)));
+      if (k < 0) k = steps.push([]) - 1;
+      steps[k].push(b);
+      b.slot = k;
+      b.depth = g.depth;
+    }
+    for (const b of g.members) {
+      b.slots = steps.length;
+      const covering = g.members.filter((o) => o.slot > b.slot && o.start < b.start + headerMin && b.start < endOf(o));
+      b.cover = Math.min(steps.length, ...covering.map((o) => o.slot));
+    }
+  }
+  return placed.map((p) => p.b);
 }

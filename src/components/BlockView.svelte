@@ -1,16 +1,18 @@
 <script lang="ts">
   // One block on the time scale. The circle marks it done, and a done block fades; a tap opens it; dragging moves it,
   // dragging its top or bottom edge stretches it; a right click opens its menu. A meeting of the work calendar has no circle
-  // and fades by itself once it is over.
+  // and fades by itself once it is over. Where blocks overlap, the place comes from layout in day.ts.
 
   import { hasEnded, setStatus } from '../lib/actions';
-  import { MIN_SPAN, type Block } from '../lib/day';
+  import { HEADER_PX, MIN_SPAN, type Block } from '../lib/day';
   import type { Scale } from '../lib/scale';
   import { drag } from '../lib/drag.svelte';
   import { colorOf, itemKey } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
+
+  const INDENT = 12;
 
   let { block, scale, ppm, scroller }: { block: Block; scale: Scale; ppm: number; scroller?: HTMLElement | null } = $props();
 
@@ -25,7 +27,18 @@
   // A block whose time has passed and that isn't marked yet: it waits to be sorted out.
   const unmarked = $derived(item.status === '' && !item.work && ended);
   const faded = $derived(item.status === 'done' || (!!item.work && ended));
-  const compact = $derived(height < 34);
+  // A faded block stays opaque: blocks lie on top of each other.
+  const tint = $derived(faded ? `color-mix(in srgb, ${color} 45%, var(--surface))` : color);
+  const compact = $derived(height < HEADER_PX);
+  // Nesting indents the block from the left; a step covers the column from its share to the right edge.
+  const base = $derived(block.depth * INDENT);
+  const left = $derived(`calc(${base}px + (100% - ${base}px) * ${block.slot / block.slots} + 1px)`);
+  const width = $derived(`calc((100% - ${base}px) * ${(block.slots - block.slot) / block.slots} - 3px)`);
+  // The text keeps clear of a later step that covers it. Padding in % counts from the column's width.
+  const clear = $derived(
+    block.cover < block.slots ? `calc((100% - ${base}px) * ${(block.slots - block.cover) / block.slots} + 4px)` : undefined,
+  );
+  const onTop = $derived(block.depth > 0 || block.slot > 0);
   const time = $derived(item.start === item.end ? item.start : `${item.start}–${item.end}`);
   const dragged = $derived(!!drag.active?.item && itemKey(drag.active.item) === itemKey(item));
 
@@ -74,36 +87,41 @@
   class:compact
   class:tiny
   class:dragged
+  class:on-top={onTop}
   class:from-prev={block.fromPrev}
   class:to-next={block.toNext}
-  style:--c={color}
+  style:--c={tint}
   style:top="{top}px"
   style:height="{height - 2}px"
-  style:left="calc({(block.col / block.cols) * 100}% + 1px)"
-  style:width="calc({100 / block.cols}% - 3px)"
+  style:left
+  style:width
+  style:padding-right={clear}
+  style:z-index={2 + block.depth * 10 + block.slot}
+  title="{item.title}\n{time}"
   role="button"
   tabindex="0"
   onpointerdown={down}
   oncontextmenu={menu}
   onkeydown={(e) => e.key === 'Enter' && ui.openItem(item)}>
-  <div class="text">
-    <span class="title">{item.title}</span>
-    {#if !compact}<span class="time">{time}{#if item.at} · встреча {item.at}{/if}</span>{/if}
+  <!-- The circle sits in the title's line, so the time below gets the whole width. -->
+  <div class="head">
+    <div class="line">
+      <span class="title">{item.title}</span>
+      {#if compact}<span class="time">{time}</span>{/if}
+    </div>
+    {#if !block.fromPrev && !item.work}
+      <button class="mark" aria-label={item.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={mark}>
+        {#if item.status === 'done'}<Icon name="check" size={11} stroke={3} />{/if}
+      </button>
+    {/if}
   </div>
-  {#if !block.fromPrev && !item.work}
-    <button class="mark" aria-label={item.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={mark}>
-      {#if item.status === 'done'}<Icon name="check" size={compact ? 11 : 13} stroke={3} />{/if}
-    </button>
-  {/if}
+  {#if !compact}<span class="time">{time}{#if item.at} · встреча {item.at}{/if}</span>{/if}
 </div>
 
 <style>
   .block {
     position: absolute;
     z-index: 2;
-    display: flex;
-    align-items: flex-start;
-    gap: 4px;
     padding: 3px 4px 3px 7px;
     border-radius: 7px;
     overflow: hidden;
@@ -145,12 +163,20 @@
     padding: 0;
   }
   .block.compact {
+    display: flex;
     align-items: center;
     padding-top: 0;
     padding-bottom: 0;
   }
   .block.faded {
-    opacity: 0.45;
+    color: var(--text-2);
+  }
+  .block.faded .time {
+    color: var(--text-3);
+  }
+  /* A block lying on another is cut out of it by a thin line of the background. */
+  .block.on-top {
+    box-shadow: 0 0 0 1.5px var(--bg);
   }
   .block.unmarked {
     background: repeating-linear-gradient(
@@ -182,18 +208,32 @@
   :global(html.dragging) .block {
     pointer-events: none;
   }
-  .text {
+  .head {
     flex: 1;
     min-width: 0;
     display: flex;
-    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
     line-height: 1.2;
   }
-  .compact .text {
-    flex-direction: row;
-    gap: 6px;
+  /* The title and, in a one-line block, the time after it. A time that doesn't fit whole drops to a hidden second
+     line: the title comes first. */
+  .line {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 5px;
+  }
+  .compact .line {
+    height: 15px;
+    overflow: hidden;
   }
   .title {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
     font-size: 13px;
     font-weight: 600;
     overflow: hidden;
@@ -201,7 +241,9 @@
     white-space: nowrap;
   }
   .time {
+    display: block;
     font-size: 11.5px;
+    line-height: 1.2;
     color: var(--text-2);
     white-space: nowrap;
     overflow: hidden;
@@ -210,11 +252,16 @@
   .compact .title {
     font-size: 12px;
   }
+  .compact .time {
+    flex: none;
+    font-size: 11px;
+  }
   .mark {
     flex: none;
-    width: 20px;
-    height: 20px;
-    margin: 1px 0 0;
+    /* No taller than the title's line: the time line under it runs the whole width. */
+    width: 16px;
+    height: 16px;
+    margin: 0;
     border-radius: 50%;
     border: 1.8px solid color-mix(in srgb, var(--c) 70%, var(--text));
     display: grid;
@@ -229,9 +276,8 @@
     inset: -8px;
   }
   .compact .mark {
-    width: 16px;
-    height: 16px;
-    margin: 0;
+    width: 15px;
+    height: 15px;
   }
   .done .mark {
     background: color-mix(in srgb, var(--c) 70%, var(--text));
