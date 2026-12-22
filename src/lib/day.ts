@@ -32,8 +32,9 @@ export interface DayEntries {
   blocks: Span[];
 }
 
-/** How long a block is drawn at least, in minutes: a moment (start = end) still needs room for its title. */
-export const MIN_SPAN = 20;
+/** How long a block is drawn at least, in minutes: a moment (start = end) still needs room for its title. As long as
+ *  the shortest block put on the grid, so a 15-minute block takes exactly its time and touches the next one. */
+export const MIN_SPAN = 15;
 
 /** Items of a date with series occurrences: rows of the date, plus occurrences that have no row. */
 export function itemsOn(m: Model, date: string): Item[] {
@@ -90,7 +91,7 @@ export const HEADER_PX = 34;
  * - blocks that start closer together than that step: the longest lies at the bottom with the whole width, each next
  *   one covers the column from its step to the right edge, and the text of the ones below keeps to the uncovered part.
  *   A block uses the room a shorter one leaves once that one is over.
- * headerMin is HEADER_PX in minutes at the column's scale.
+ * headerMin is HEADER_PX in minutes at the column's scale. A one-line block is its own title: its title ends with it.
  */
 export function layout(spans: Span[], headerMin: number): Block[] {
   interface Group {
@@ -99,6 +100,7 @@ export function layout(spans: Span[], headerMin: number): Block[] {
   }
   const endOf = (b: Span) => Math.max(b.end, b.start + MIN_SPAN);
   const overlap = (a: Span, b: Span) => a.start < endOf(b) && b.start < endOf(a);
+  const headOf = (b: Span) => Math.min(headerMin, endOf(b) - b.start);
   const placed: { b: Block; g: Group }[] = [];
   const groups: Group[] = [];
   for (const span of [...spans].sort((a, b) => a.start - b.start || b.end - a.end)) {
@@ -108,7 +110,7 @@ export function layout(spans: Span[], headerMin: number): Block[] {
     let last: (typeof placed)[number] | undefined;
     for (const p of under) if (!last || p.b.start >= last.b.start) last = p;
     let g: Group;
-    if (last && b.start - last.b.start < headerMin) g = last.g;
+    if (last && b.start - last.b.start < headOf(last.b)) g = last.g;
     else {
       g = { depth: under.length ? Math.max(...under.map((p) => p.g.depth)) + 1 : 0, members: [] };
       groups.push(g);
@@ -129,7 +131,7 @@ export function layout(spans: Span[], headerMin: number): Block[] {
     }
     for (const b of g.members) {
       b.slots = steps.length;
-      const covering = g.members.filter((o) => o.slot > b.slot && o.start < b.start + headerMin && b.start < endOf(o));
+      const covering = g.members.filter((o) => o.slot > b.slot && o.start < b.start + headOf(b) && b.start < endOf(o));
       b.cover = Math.min(steps.length, ...covering.map((o) => o.slot));
     }
   }

@@ -2,18 +2,21 @@
   // The week on a computer, Monday to Sunday. Blocks are drawn, moved and stretched with the mouse;
   // the side panel holds the lists to plan from.
 
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import AllDay from '../components/AllDay.svelte';
   import Backlog from '../components/Backlog.svelte';
   import Icon from '../components/Icon.svelte';
   import Timeline from '../components/Timeline.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
-  import { currentScale } from '../lib/scale';
+  import { BAND, currentScale } from '../lib/scale';
   import { addDays, fmtMonthYear, isDate, isoWeek, mondayOf, WEEKDAYS } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
 
-  const PPM = 0.8;
+  /** Pixels per minute at least; the visible hours stretch to fill the window when they fit with room to spare. */
+  const MIN_PPM = 0.8;
+  /** Room under the last hour, px. */
+  const FOOT = 8;
 
   const anchor = $derived(isDate(router.params.d ?? '') ? router.params.d! : app.today);
   const monday = $derived(mondayOf(anchor));
@@ -25,22 +28,40 @@
   });
 
   let scroller = $state<HTMLElement | null>(null);
+  /** The scroller's height without its padding. */
+  let room = $state(0);
+  let ppm = $state(MIN_PPM);
+  // Kept while the whole day is shown to set the visible hours: the grid doesn't change scale under the handles.
+  $effect(() => {
+    if (ui.editingHours) return;
+    const { from, to } = ui.hours;
+    const bands = (from > 0 ? BAND : 0) + (to < 1440 ? BAND : 0);
+    ppm = Math.max(MIN_PPM, (room - bands - FOOT) / (to - from));
+  });
 
   function go(d: string) {
     router.replace('/', mondayOf(d) === mondayOf(app.today) ? {} : { d: mondayOf(d) });
   }
 
   onMount(() => {
+    const el = scroller!;
+    const measure = () => (room = el.clientHeight - parseFloat(getComputedStyle(el).paddingTop));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
     const now = new Date(app.now);
     const min = monday === mondayOf(app.today) ? now.getHours() * 60 + now.getMinutes() - 120 : 7 * 60;
-    scroller?.scrollTo(0, Math.max(0, currentScale(PPM).y(min)));
+    void tick().then(() => el.scrollTo(0, Math.max(0, currentScale(ppm).y(min))));
     const key = (e: KeyboardEvent) => {
       if (ui.sheet || (e.target as HTMLElement).closest('input, textarea, select')) return;
       if (e.key === 'ArrowLeft') go(addDays(monday, -7));
       else if (e.key === 'ArrowRight') go(addDays(monday, 7));
     };
     window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('keydown', key);
+      ro.disconnect();
+    };
   });
 </script>
 
@@ -77,7 +98,7 @@
         {/each}
       </div>
       <div class="scroller" bind:this={scroller}>
-        <Timeline dates={week} ppm={PPM} {scroller} />
+        <Timeline dates={week} {ppm} {scroller} />
       </div>
     </div>
     {#if ui.planning}

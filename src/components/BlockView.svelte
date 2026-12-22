@@ -24,7 +24,7 @@
   // At least MIN_SPAN minutes tall, so the title fits; a block wholly in a hidden band stays a thin line in it.
   const hidden = $derived(block.end <= scale.from || block.start >= scale.to);
   const height = $derived(Math.max(scale.y(block.end) - top, hidden ? 4 : MIN_SPAN * ppm));
-  const tiny = $derived(height < 14);
+  const tiny = $derived(height < 9);
   const ended = $derived(hasEnded(item, app.now));
   const repeat = $derived(upcomingRepeat(item, app.now));
   const faded = $derived(item.status === 'done' || (!!item.work && ended));
@@ -92,7 +92,7 @@
   class:to-next={block.toNext}
   style:--c={tint}
   style:top="{top}px"
-  style:height="{height - 2}px"
+  style:height="{height - (compact ? 1 : 2)}px"
   style:left
   style:width
   style:padding-right={clear}
@@ -224,7 +224,8 @@
     column-gap: 5px;
   }
   .compact .line {
-    height: 15px;
+    height: 14px;
+    line-height: 14px;
     overflow: hidden;
   }
   .title {
@@ -282,8 +283,8 @@
   }
   .compact .mark,
   .compact .loop {
-    width: 11px;
-    height: 11px;
+    width: 10px;
+    height: 10px;
     margin-top: 0;
   }
   .done .mark {
