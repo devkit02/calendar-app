@@ -11,6 +11,7 @@
 
 import { moveItem } from './actions';
 import type { Item } from './model';
+import { NEW_MIN } from './day';
 import { ui } from './ui.svelte';
 import { askMove } from './menu';
 import { currentScale } from './scale';
@@ -175,7 +176,8 @@ class Drag {
       this.preview = s.mode === 'move' || s.mode === 'place' ? { date: hit.date, start: 0, end: 0, allDay: true } : null;
       return;
     }
-    const len = s.start !== undefined && s.end !== undefined ? Math.max(SNAP, s.end - s.start) : 60;
+    // An all-day or undated item gets the length of a new block.
+    const len = s.start !== undefined && s.end !== undefined ? Math.max(SNAP, s.end - s.start) : NEW_MIN;
     switch (s.mode) {
       case 'move': {
         const start = Math.max(0, Math.min(1440 - SNAP, snap(hit.min - this.grab)));
@@ -183,7 +185,7 @@ class Drag {
         break;
       }
       case 'place': {
-        const start = Math.max(0, Math.min(1440 - SNAP, snap(hit.min - 10)));
+        const start = Math.max(0, Math.min(1440 - SNAP, snap(hit.min - len / 2)));
         this.preview = { date: hit.date, start, end: start + len, allDay: false };
         break;
       }

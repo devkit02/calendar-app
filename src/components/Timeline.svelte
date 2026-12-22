@@ -9,7 +9,7 @@
 
   import { tick } from 'svelte';
   import { moveItem } from '../lib/actions';
-  import { dayEntries, HEADER_PX, layout } from '../lib/day';
+  import { dayEntries, HEADER_PX, layout, NEW_MIN } from '../lib/day';
   import { drag } from '../lib/drag.svelte';
   import { colorOf } from '../lib/model';
   import { BAND, currentScale, fmtHour } from '../lib/scale';
@@ -52,14 +52,14 @@
       void toggleEditing();
       return;
     }
-    const min = Math.floor(scale.min(e.clientY - r.top) / 30) * 30;
+    const min = Math.floor(scale.min(e.clientY - r.top) / NEW_MIN) * NEW_MIN;
     drag.press(e, {
       mode: 'create',
       date,
       scroller,
       onTap: () => {
         const start = fromMin(min);
-        const end = fromMin(Math.min(min + 60, 1440));
+        const end = fromMin(Math.min(min + NEW_MIN, 1440));
         if (ui.armed) {
           moveItem(ui.armed, { date, start, end });
           ui.flash(`Поставлено на ${start}`);
@@ -211,7 +211,7 @@
     left: 46px;
     right: 0;
     height: 1px;
-    background: color-mix(in srgb, var(--now) 45%, transparent);
+    background: color-mix(in srgb, var(--now) 28%, transparent);
     pointer-events: none;
   }
   .gutter .band-label {

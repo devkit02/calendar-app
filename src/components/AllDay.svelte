@@ -1,8 +1,9 @@
 <script lang="ts">
   // All-day items of one day: a column of chips. A chip can be dragged into time or to another day; a done one fades,
-  // a meeting of the work calendar fades once its last day is over. A right click opens the chip's menu.
+  // a meeting of the work calendar fades once its last day is over. An occurrence of a repeat on a day still ahead shows
+  // the repeat sign instead of the circle. A right click opens the chip's menu.
 
-  import { setStatus } from '../lib/actions';
+  import { setStatus, upcomingRepeat } from '../lib/actions';
   import { dayEntries } from '../lib/day';
   import { drag } from '../lib/drag.svelte';
   import { colorOf, itemKey, type Item } from '../lib/model';
@@ -42,9 +43,11 @@
       onpointerdown={(e) => down(e, i)}
       oncontextmenu={(e) => menu(e, i)}
       onkeydown={(e) => e.key === 'Enter' && ui.openItem(i)}>
-      {#if !i.work}
+      {#if upcomingRepeat(i, app.now)}
+        <span class="loop" role="img" aria-label="Повтор"><Icon name="loop" size={11} stroke={2.6} /></span>
+      {:else if !i.work}
         <button class="mark" aria-label={i.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={() => setStatus(i, i.status === 'done' ? '' : 'done')}>
-          {#if i.status === 'done'}<Icon name="check" size={10} stroke={3.2} />{/if}
+          {#if i.status === 'done'}<Icon name="check" size={9} stroke={3.4} />{/if}
         </button>
       {/if}
       <span class="title">{i.title}</span>
@@ -95,20 +98,28 @@
     flex: 1;
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
+    text-overflow: clip;
     white-space: nowrap;
   }
   .span {
     font-size: 11px;
     color: var(--text-2);
   }
+  .loop {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 13px;
+    height: 13px;
+    color: color-mix(in srgb, var(--c) 70%, var(--text));
+  }
   .mark {
     flex: none;
     position: relative;
-    width: 15px;
-    height: 15px;
+    width: 13px;
+    height: 13px;
     border-radius: 50%;
-    border: 1.6px solid color-mix(in srgb, var(--c) 70%, var(--text));
+    border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--text));
     display: grid;
     place-items: center;
     color: var(--surface);

@@ -14,6 +14,14 @@
     <link rel="icon" href="/calendar-app/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/calendar-app/apple-touch-icon-180x180.png" />
     <title>Календарь</title>
+    <script>
+      // The saved theme before the first paint; src/lib/theme.ts keeps it up to date.
+      (function () {
+        var t = localStorage.getItem('calendar.theme');
+        var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

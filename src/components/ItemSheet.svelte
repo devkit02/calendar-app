@@ -16,6 +16,7 @@
     type Draft,
     type Slot,
   } from '../lib/actions';
+  import { NEW_MIN } from '../lib/day';
   import { askDelete } from '../lib/menu';
   import { focusField } from '../lib/keyboard';
   import { INBOX, WORK_CALENDAR, type Item, type Status } from '../lib/model';
@@ -114,14 +115,14 @@
     d.allDay = v;
     if (!v && !d.start) {
       d.start = '09:00';
-      d.end = '10:00';
+      d.end = fromMin(9 * 60 + NEW_MIN);
     }
   }
 
   /** A new start keeps the length of the block. */
   function setStart(v: string) {
     if (!v) return;
-    const len = d.start && d.end ? blockMinutes(d.start, d.end) : 60;
+    const len = d.start && d.end ? blockMinutes(d.start, d.end) : NEW_MIN;
     d.start = v;
     d.end = fromMin(toMin(v) + len);
   }

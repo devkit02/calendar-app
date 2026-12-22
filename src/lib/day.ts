@@ -76,6 +76,9 @@ export function dayEntries(m: Model, date: string): DayEntries {
   return { allDay, blocks };
 }
 
+/** How long a new block is, in minutes: a tap on free time, an all-day or undated item put into time. */
+export const NEW_MIN = 15;
+
 /** The height of a block's title and time, in px: a block nests on top of another only below it. */
 export const HEADER_PX = 34;
 

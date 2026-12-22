@@ -2,11 +2,23 @@
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
   import { app } from '../lib/store.svelte';
+  import { loadTheme, saveTheme, type Theme } from '../lib/theme';
 
   let token = $state(app.settings.token);
   const savedRepo = () => (app.settings.owner ? `${app.settings.owner}/${app.settings.repo}` : '');
   let repo = $state(savedRepo());
   let showToken = $state(false);
+  let theme = $state<Theme>(loadTheme());
+  const THEMES: { t: Theme; label: string }[] = [
+    { t: 'system', label: 'Как в системе' },
+    { t: 'light', label: 'Светлая' },
+    { t: 'dark', label: 'Тёмная' },
+  ];
+
+  function setTheme(t: Theme) {
+    theme = t;
+    saveTheme(t);
+  }
 
   const dirty = $derived(
     token !== app.settings.token || repo.trim() !== savedRepo(),
@@ -113,6 +125,18 @@
     </div>
   {/if}
 
+  <div class="section-title">Тема</div>
+  <div class="card group">
+    <div class="item">
+      <div class="seg" role="group" aria-label="Тема">
+        {#each THEMES as o (o.t)}
+          <button class:on={theme === o.t} onclick={() => setTheme(o.t)}>{o.label}</button>
+        {/each}
+      </div>
+    </div>
+  </div>
+  <p class="note muted">«Как в системе» переключается вместе с телефоном или компьютером. Выбор хранится на этом устройстве.</p>
+
   <div class="section-title">Данные на устройстве</div>
   <div class="card group">
     <div class="item">
@@ -124,6 +148,23 @@
 </div>
 
 <style>
+  .seg {
+    display: flex;
+    gap: 6px;
+  }
+  .seg button {
+    flex: 1;
+    height: 36px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-2);
+  }
+  .seg button.on {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
   .page {
     max-width: 720px;
     margin: 0 auto;

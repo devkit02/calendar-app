@@ -1,9 +1,11 @@
 <script lang="ts">
-  // One block on the time scale. The circle marks it done, and a done block fades; a tap opens it; dragging moves it,
-  // dragging its top or bottom edge stretches it; a right click opens its menu. A meeting of the work calendar has no circle
-  // and fades by itself once it is over. Where blocks overlap, the place comes from layout in day.ts.
+  // One block on the time scale. The circle before the title marks it done, and a done block fades; an occurrence of a
+  // repeat that hasn't begun shows the repeat sign instead. A tap opens the block; dragging moves it, dragging its top or
+  // bottom edge stretches it; a right click opens its menu. A meeting of the work calendar has no circle and fades by
+  // itself once it is over. Where blocks overlap, the place comes from layout in day.ts. Text that doesn't fit is cut
+  // off without an ellipsis: the dots would take the room of letters.
 
-  import { hasEnded, setStatus } from '../lib/actions';
+  import { hasEnded, setStatus, upcomingRepeat } from '../lib/actions';
   import { HEADER_PX, MIN_SPAN, type Block } from '../lib/day';
   import type { Scale } from '../lib/scale';
   import { drag } from '../lib/drag.svelte';
@@ -24,6 +26,7 @@
   const height = $derived(Math.max(scale.y(block.end) - top, hidden ? 4 : MIN_SPAN * ppm));
   const tiny = $derived(height < 14);
   const ended = $derived(hasEnded(item, app.now));
+  const repeat = $derived(upcomingRepeat(item, app.now));
   // A block whose time has passed and that isn't marked yet: it waits to be sorted out.
   const unmarked = $derived(item.status === '' && !item.work && ended);
   const faded = $derived(item.status === 'done' || (!!item.work && ended));
@@ -97,7 +100,6 @@
   style:width
   style:padding-right={clear}
   style:z-index={2 + block.depth * 10 + block.slot}
-  title="{item.title}\n{time}"
   role="button"
   tabindex="0"
   onpointerdown={down}
@@ -105,15 +107,17 @@
   onkeydown={(e) => e.key === 'Enter' && ui.openItem(item)}>
   <!-- The circle sits in the title's line, so the time below gets the whole width. -->
   <div class="head">
+    {#if repeat}
+      <span class="loop" role="img" aria-label="Повтор"><Icon name="loop" size={compact ? 10 : 11} stroke={2.6} /></span>
+    {:else if !block.fromPrev && !item.work}
+      <button class="mark" aria-label={item.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={mark}>
+        {#if item.status === 'done'}<Icon name="check" size={compact ? 8 : 9} stroke={3.4} />{/if}
+      </button>
+    {/if}
     <div class="line">
       <span class="title">{item.title}</span>
       {#if compact}<span class="time">{time}</span>{/if}
     </div>
-    {#if !block.fromPrev && !item.work}
-      <button class="mark" aria-label={item.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={mark}>
-        {#if item.status === 'done'}<Icon name="check" size={11} stroke={3} />{/if}
-      </button>
-    {/if}
   </div>
   {#if !compact}<span class="time">{time}{#if item.at} · встреча {item.at}{/if}</span>{/if}
 </div>
@@ -213,8 +217,11 @@
     min-width: 0;
     display: flex;
     align-items: flex-start;
-    gap: 4px;
+    gap: 5px;
     line-height: 1.2;
+  }
+  .compact .head {
+    align-items: center;
   }
   /* The title and, in a one-line block, the time after it. A time that doesn't fit whole drops to a hidden second
      line: the title comes first. */
@@ -237,7 +244,7 @@
     font-size: 13px;
     font-weight: 600;
     overflow: hidden;
-    text-overflow: ellipsis;
+    text-overflow: clip;
     white-space: nowrap;
   }
   .time {
@@ -247,7 +254,7 @@
     color: var(--text-2);
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    text-overflow: clip;
   }
   .compact .title {
     font-size: 12px;
@@ -256,14 +263,22 @@
     flex: none;
     font-size: 11px;
   }
-  .mark {
+  /* No taller than the title's line: the time line under it runs the whole width. */
+  .mark,
+  .loop {
     flex: none;
-    /* No taller than the title's line: the time line under it runs the whole width. */
-    width: 16px;
-    height: 16px;
-    margin: 0;
+    width: 13px;
+    height: 13px;
+    margin-top: 1.5px;
+  }
+  .loop {
+    display: grid;
+    place-items: center;
+    color: color-mix(in srgb, var(--c) 70%, var(--text));
+  }
+  .mark {
     border-radius: 50%;
-    border: 1.8px solid color-mix(in srgb, var(--c) 70%, var(--text));
+    border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--text));
     display: grid;
     place-items: center;
     color: var(--surface);
@@ -275,9 +290,11 @@
     position: absolute;
     inset: -8px;
   }
-  .compact .mark {
-    width: 15px;
-    height: 15px;
+  .compact .mark,
+  .compact .loop {
+    width: 11px;
+    height: 11px;
+    margin-top: 0;
   }
   .done .mark {
     background: color-mix(in srgb, var(--c) 70%, var(--text));

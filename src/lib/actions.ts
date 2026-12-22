@@ -7,7 +7,7 @@ import { itemRow, newId, seriesRow, type Item, type Model, type Series, type Sta
 import type { Change } from './ops';
 import { describeRule, ruleText, type Rule } from './rrule';
 import { app } from './store.svelte';
-import { addDays, deviceTz, instant, toMin } from './time';
+import { addDays, deviceTz, instant, localDate, toMin } from './time';
 
 export interface Slot {
   date: string;
@@ -323,6 +323,18 @@ export function endSeries(i: Item): void {
   const s = app.model.seriesById.get(i.series);
   if (!s) return;
   app.enqueue({ message: `Повтор закончен ${i.occurrence}: «${s.title}»`, changes: [{ t: 'series', kind: 'edit', id: s.id, changes: { until: i.occurrence } }] });
+}
+
+/** Whether an item has begun: a block at its start, an all-day item on its first day. */
+export function hasStarted(i: Item, now: number): boolean {
+  if (!i.date) return true;
+  if (!i.start) return i.date <= localDate(new Date(now));
+  return instant(i.date, i.start, i.tz || deviceTz()) <= now;
+}
+
+/** An occurrence of a repeat that hasn't begun: it shows the repeat sign, not the circle. It is marked once it has begun. */
+export function upcomingRepeat(i: Item, now: number): boolean {
+  return !!i.series && i.status === '' && !hasStarted(i, now);
 }
 
 /** Whether a block's time is over. */
