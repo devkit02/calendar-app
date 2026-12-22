@@ -6,9 +6,11 @@
   import AllDay from '../components/AllDay.svelte';
   import Backlog from '../components/Backlog.svelte';
   import Icon from '../components/Icon.svelte';
+  import MonthPicker from '../components/MonthPicker.svelte';
   import Timeline from '../components/Timeline.svelte';
   import { router } from '../lib/router.svelte';
   import { app } from '../lib/store.svelte';
+  import { flashDay, whenShown } from '../lib/flash';
   import { BAND, currentScale } from '../lib/scale';
   import { addDays, fmtMonthYear, isDate, isoWeek, mondayOf, WEEKDAYS } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
@@ -43,6 +45,25 @@
     router.replace('/', mondayOf(d) === mondayOf(app.today) ? {} : { d: mondayOf(d) });
   }
 
+  let picking = $state(false);
+  let titleBtn = $state<HTMLElement>();
+
+  /** A month from the picker: its first week, or this week for this month. */
+  function pickMonth(first: string) {
+    picking = false;
+    go(first.slice(0, 7) === app.today.slice(0, 7) ? app.today : first);
+  }
+
+  /** To today: the week, the current hour in sight, and today's column lights up. */
+  async function toToday() {
+    go(app.today);
+    await whenShown(app.today);
+    const now = new Date(app.now);
+    const y = currentScale(ppm).y(now.getHours() * 60 + now.getMinutes() - 120);
+    scroller?.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    flashDay(app.today);
+  }
+
   onMount(() => {
     const el = scroller!;
     const measure = () => (room = el.clientHeight - parseFloat(getComputedStyle(el).paddingTop));
@@ -67,14 +88,18 @@
 
 <div class="screen">
   <div class="toolbar">
-    <div class="title">
+    <button class="title" class:on={picking} bind:this={titleBtn} onclick={() => (picking = !picking)} aria-label="Выбрать месяц" title="Выбрать месяц">
       <h1>{title}</h1>
       <span class="wk" title="Неделя {isoWeek(monday)}">W{isoWeek(monday)}</span>
-    </div>
+      <Icon name="down" size={16} />
+    </button>
+    {#if picking && titleBtn}
+      <MonthPicker shown={week[3]} from={titleBtn} onpick={pickMonth} onclose={() => (picking = false)} />
+    {/if}
     <div class="spacer"></div>
     <div class="nav">
       <button class="icon-btn" onclick={() => go(addDays(monday, -7))} aria-label="Прошлая неделя" title="Прошлая неделя (←)"><Icon name="left" size={20} /></button>
-      <button class="to-today" onclick={() => go(app.today)}>Сегодня</button>
+      <button class="to-today" onclick={toToday}>Сегодня</button>
       <button class="icon-btn" onclick={() => go(addDays(monday, 7))} aria-label="Следующая неделя" title="Следующая неделя (→)"><Icon name="right" size={20} /></button>
     </div>
     <button class="icon-btn plan" class:on={ui.planning} onclick={() => ui.setPlanning(!ui.planning)} aria-label="Распланировать" title="Распланировать"><Icon name="inbox" size={20} /></button>
@@ -85,16 +110,16 @@
       <div class="heads">
         <div class="corner"></div>
         {#each week as d, i (d)}
-          <div class="head" class:today={d === app.today} class:past={d < app.today}>
+          <div class="head" class:today={d === app.today} class:past={d < app.today} data-flash={d}>
             <span class="wn">{WEEKDAYS[i]}</span>
-            <span class="num">{Number(d.slice(8))}</span>
+            <span class="num" data-day-num={d}>{Number(d.slice(8))}</span>
           </div>
         {/each}
       </div>
       <div class="alldays">
         <div class="corner"></div>
         {#each week as d (d)}
-          <div class="ad"><AllDay date={d} /></div>
+          <div class="ad" data-flash={d}><AllDay date={d} /></div>
         {/each}
       </div>
       <div class="scroller" bind:this={scroller}>
@@ -127,6 +152,18 @@
     display: flex;
     align-items: baseline;
     gap: 8px;
+    margin-left: -8px;
+    padding: 2px 8px 4px;
+    border-radius: 10px;
+    color: var(--text);
+  }
+  .title :global(svg) {
+    align-self: center;
+    color: var(--text-3);
+  }
+  .title:hover,
+  .title.on {
+    background: var(--surface-3);
   }
   h1 {
     margin: 0;
@@ -204,6 +241,8 @@
     font-weight: 600;
   }
   .head .num {
+    position: relative;
+    z-index: 31;
     font-size: 20px;
     font-weight: 700;
     font-variant-numeric: tabular-nums;

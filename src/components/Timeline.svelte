@@ -158,7 +158,7 @@
   </div>
   {#if showNow}<div class="now-all" style:top="{nowY}px" aria-hidden="true"></div>{/if}
   {#each days as d (d.date)}
-    <div class="col" class:today={d.date === nowDate} class:armed={!!ui.armed} data-day={d.date} data-ppm={ppm} role="presentation" onpointerdown={(e) => down(e, d.date)}>
+    <div class="col" class:today={d.date === nowDate} class:armed={!!ui.armed} data-day={d.date} data-flash={d.date} data-ppm={ppm} role="presentation" onpointerdown={(e) => down(e, d.date)}>
       {#each d.blocks as b (b.item.virtual ? `v${b.item.series}${b.item.occurrence}${b.fromPrev}` : b.item.id + b.fromPrev)}
         <BlockView block={b} {scale} {ppm} {scroller} />
       {/each}

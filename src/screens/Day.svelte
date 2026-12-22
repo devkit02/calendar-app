@@ -15,6 +15,7 @@
   import { drag } from '../lib/drag.svelte';
   import { INBOX } from '../lib/model';
   import { router } from '../lib/router.svelte';
+  import { flashDay, whenShown } from '../lib/flash';
   import { currentScale } from '../lib/scale';
   import { app } from '../lib/store.svelte';
   import { addDays, fmtRelDay, fmtWeekdayDay, isDate, mondayOf, weekday, WEEKDAYS } from '../lib/time';
@@ -35,6 +36,15 @@
 
   function go(d: string) {
     router.replace('/', d === app.today ? {} : { d });
+  }
+
+  /** To today: the current hour in sight, and today lights up. */
+  async function toToday() {
+    go(app.today);
+    await whenShown(app.today);
+    const now = new Date(app.now);
+    window.scrollTo({ top: Math.max(0, currentScale(PPM).y(now.getHours() * 60 + now.getMinutes() - 90)), behavior: 'smooth' });
+    flashDay(app.today);
   }
 
   // ——— Swipes ———
@@ -152,7 +162,7 @@
 
 <header>
   <div class="row">
-    <button class="title" onclick={() => go(app.today)} aria-label="К сегодняшнему дню">
+    <button class="title" onclick={toToday} aria-label="К сегодняшнему дню">
       <h1>{fmtRelDay(date, app.today)}</h1>
       {#if fmtRelDay(date, app.today) !== fmtWeekdayDay(date, app.today)}
         <span class="sub">{fmtWeekdayDay(date, app.today)}</span>
@@ -171,7 +181,7 @@
           {#each weekOf(w) as d, i (d)}
             <button class="wd" class:sel={d === date} class:today={d === app.today} onclick={() => go(d)}>
               <span class="wn">{WEEKDAYS[i]}</span>
-              <span class="num">{Number(d.slice(8))}</span>
+              <span class="num" data-day-num={d}>{Number(d.slice(8))}</span>
               <span class="dot" class:on={unmarkedBlocks(app.model, d).length > 0}></span>
             </button>
           {/each}

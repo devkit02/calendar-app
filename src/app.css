@@ -247,3 +247,13 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* «Сегодня»: today's column lights up for a moment (lib/flash.ts). */
+.day-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent);
+}
