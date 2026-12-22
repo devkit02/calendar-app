@@ -226,7 +226,7 @@ class Drag {
     if (!s.item) return;
     if (p.allDay) moveItem(s.item, { date: p.date, start: '', end: '', days: s.item.start ? 1 : s.item.days });
     else if (s.mode === 'place') moveItem(s.item, { date: p.date, start: fromMin(p.start), end: fromMin(p.end) });
-    else askMove(s.item, { date: p.date, start: fromMin(p.start), end: fromMin(p.end) });
+    else askMove(s.item, { date: p.date, start: fromMin(p.start), end: fromMin(p.end) }, this.pointer ?? undefined);
     if (s.mode === 'place') ui.armed = null;
   }
 

@@ -8,7 +8,14 @@ import { primeKeyboard } from './keyboard';
 export interface Dialog {
   text: string;
   note?: string;
+  /** Where the pointer was, on a computer: the question opens right there, not in the middle of the screen. */
+  at?: Point;
   buttons: { label: string; danger?: boolean; run: () => void }[];
+}
+
+export interface Point {
+  x: number;
+  y: number;
 }
 
 export interface Toast {
@@ -21,8 +28,9 @@ export type SheetState =
   | { kind: 'item'; item: Item }
   /** A meeting of the work calendar: it is only shown. */
   | { kind: 'work'; item: Item }
-  /** A new item: at a slot, or into a list (date empty). */
-  | { kind: 'new'; slot: Slot; category?: string; parent?: string }
+  /** A new item: at a slot, or into a list (date empty). At a time it opens the quick card next to the slot; full is the
+   * whole sheet, with what the quick card had. */
+  | { kind: 'new'; slot: Slot; category?: string; parent?: string; title?: string; full?: boolean }
   | { kind: 'category'; category: Category | null };
 
 const PANEL_KEY = 'calendar.panel';
@@ -41,6 +49,8 @@ function loadHours(): { from: number; to: number } {
 
 class UI {
   sheet = $state<SheetState | null>(null);
+  /** The new block while its quick card is open: drawn in the day at its time, with the title as it is typed. */
+  ghost = $state<{ date: string; start: string; end: string; title: string; category: string } | null>(null);
   toast = $state<Toast | null>(null);
   dialog = $state<Dialog | null>(null);
   /** The context menu of a block: right click on a computer. */

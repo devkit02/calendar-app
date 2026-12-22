@@ -92,7 +92,7 @@
   {#if showCats}
     <div class="cats">
       {#each cats as c (c.id)}
-        <button class="row cat" class:on={c.id === item.category} onclick={() => c.id !== item.category && run(() => askCategory(item, c.id))}>
+        <button class="row cat" class:on={c.id === item.category} onclick={(e) => c.id !== item.category && run(() => askCategory(item, c.id, { x: e.clientX, y: e.clientY }))}>
           <span class="dot" style:background={c.color}></span>{c.name}
           {#if c.id === item.category}<Icon name="check" size={15} stroke={2.6} />{/if}
         </button>
@@ -100,7 +100,7 @@
     </div>
   {/if}
   <div class="sep"></div>
-  <button class="row danger" onclick={() => run(() => askDelete(item))}><Icon name="trash" size={17} />Удалить</button>
+  <button class="row danger" onclick={(e) => run(() => askDelete(item, { x: e.clientX, y: e.clientY }))}><Icon name="trash" size={17} />Удалить</button>
 </div>
 
 <style>

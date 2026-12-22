@@ -8,13 +8,13 @@
   // a band shows the whole day with two handles that set the window; another tap on the hours or Escape is done.
 
   import { tick } from 'svelte';
-  import { moveItem } from '../lib/actions';
+  import { blockMinutes, moveItem } from '../lib/actions';
   import { dayEntries, HEADER_PX, layout, NEW_MIN } from '../lib/day';
   import { drag } from '../lib/drag.svelte';
   import { colorOf } from '../lib/model';
   import { BAND, currentScale, fmtHour } from '../lib/scale';
   import { app } from '../lib/store.svelte';
-  import { fromMin, localDate } from '../lib/time';
+  import { fromMin, localDate, toMin } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
   import BlockView from './BlockView.svelte';
 
@@ -37,6 +37,14 @@
   const showNow = $derived(dates.includes(nowDate));
   const nowY = $derived(scale.y(nowMin));
   const nowLabel = $derived(`${Math.floor(nowMin / 60)}:${String(nowMin % 60).padStart(2, '0')}`);
+  // The new block while its quick card is open (NewCard).
+  const ghost = $derived.by(() => {
+    const g = ui.ghost;
+    if (!g || !dates.includes(g.date)) return null;
+    const from = toMin(g.start);
+    const to = Math.min(from + (blockMinutes(g.start, g.end) || NEW_MIN), 1440);
+    return { ...g, top: scale.y(from), height: Math.max(scale.y(to) - scale.y(from), 15), color: colorOf(app.model, g.category) };
+  });
   const previewColor = $derived(drag.active?.item ? colorOf(app.model, drag.active.item.category) : 'var(--accent)');
 
   let root = $state<HTMLElement>();
@@ -161,6 +169,11 @@
           style:top="{scale.y(drag.preview.start)}px"
           style:height="{scale.y(Math.min(drag.preview.end, 1440)) - scale.y(drag.preview.start)}px">
           {fromMin(drag.preview.start)}–{fromMin(drag.preview.end)}
+        </div>
+      {/if}
+      {#if ghost && ghost.date === d.date}
+        <div class="new-ghost" class:short={ghost.height < 30} style:--c={ghost.color} style:top="{ghost.top}px" style:height="{ghost.height}px">
+          {#if ghost.title}<span class="t">{ghost.title}</span>{/if}<span class="tm">{ghost.start}–{ghost.end}</span>
         </div>
       {/if}
       {#if d.date === nowDate}
@@ -296,6 +309,40 @@
     font-size: 12px;
     font-weight: 650;
     pointer-events: none;
+  }
+  .new-ghost {
+    position: absolute;
+    z-index: 250;
+    left: 1px;
+    right: 2px;
+    display: flex;
+    flex-direction: column;
+    padding: 2px 7px;
+    overflow: hidden;
+    border-radius: 6px;
+    border-left: 3px solid var(--c);
+    background: color-mix(in srgb, var(--c) 55%, var(--surface));
+    box-shadow: var(--shadow-lg);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 15px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .new-ghost.short {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+  .new-ghost .t {
+    font-weight: 650;
+    overflow: hidden;
+  }
+  .new-ghost .tm {
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
   }
   .now {
     position: absolute;

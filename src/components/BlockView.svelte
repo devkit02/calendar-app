@@ -27,8 +27,6 @@
   const tiny = $derived(height < 14);
   const ended = $derived(hasEnded(item, app.now));
   const repeat = $derived(upcomingRepeat(item, app.now));
-  // A block whose time has passed and that isn't marked yet: it waits to be sorted out.
-  const unmarked = $derived(item.status === '' && !item.work && ended);
   const faded = $derived(item.status === 'done' || (!!item.work && ended));
   // A faded block stays opaque: blocks lie on top of each other.
   const tint = $derived(faded ? `color-mix(in srgb, ${color} 45%, var(--surface))` : color);
@@ -84,7 +82,6 @@
   class="block"
   class:done={item.status === 'done'}
   class:faded
-  class:unmarked
   class:work={!!item.work}
   class:tentative={item.work === 'maybe' || item.work === 'invited'}
   class:compact
@@ -181,13 +178,6 @@
   /* A block lying on another is cut out of it by a thin line of the background. */
   .block.on-top {
     box-shadow: 0 0 0 1.5px var(--bg);
-  }
-  .block.unmarked {
-    background: repeating-linear-gradient(
-      -45deg,
-      color-mix(in srgb, var(--c) 22%, var(--surface)) 0 6px,
-      color-mix(in srgb, var(--c) 12%, var(--surface)) 6px 12px
-    );
   }
   /* Meetings of the work calendar can't be stretched; those I haven't accepted are outlined. */
   .block.work::after {

@@ -27,7 +27,8 @@
   import Icon from './Icon.svelte';
   import Sheet from './Sheet.svelte';
 
-  let { item, slot, category, parent }: { item?: Item; slot?: Slot; category?: string; parent?: string } = $props();
+  let { item, slot, category, parent, title }: { item?: Item; slot?: Slot; category?: string; parent?: string; title?: string } =
+    $props();
 
   const m = $derived(app.model);
   // svelte-ignore state_referenced_locally
@@ -36,7 +37,7 @@
   function blank(): Item {
     const s = slot ?? { date: '', start: '', end: '' };
     return {
-      id: '', date: s.date, start: s.start, end: s.end, days: 1, tz: deviceTz(), title: '', category: category ?? INBOX,
+      id: '', date: s.date, start: s.start, end: s.end, days: 1, tz: deviceTz(), title: title ?? '', category: category ?? INBOX,
       status: '', at: '', deadline: '', remind: '', parent: parent ?? '', series: '', occurrence: '', note: '',
     };
   }
@@ -47,7 +48,7 @@
   let d = $state<Draft>(structuredClone(initial));
   const initialJson = JSON.stringify(initial);
 
-  let view = $state<'main' | 'rule'>('main');
+  let view = $state<'main' | 'rule' | 'category'>('main');
   let asking = $state(false);
   let editingNote = $state(!base.note);
   let sub = $state('');
@@ -58,7 +59,8 @@
   const project = $derived(d.parent ? m.byId.get(d.parent) : undefined);
   const categories = $derived(m.categories.filter((c) => c.id !== WORK_CALENDAR && (!c.archived || c.id === d.category)));
   const duration = $derived(!d.allDay && d.start && d.end ? blockMinutes(d.start, d.end) : 0);
-  const sheetTitle = $derived(isNew ? 'Новая запись' : d.date ? fmtWeekdayDay(d.date, app.today) : 'Без даты');
+  const sheetTitle = $derived(d.date ? fmtWeekdayDay(d.date, app.today) : 'Без даты');
+  const cat = $derived(m.categories.find((c) => c.id === d.category));
 
   onMount(() => {
     if (isNew) focusField(titleEl, (t) => (d.title = t));
@@ -204,7 +206,7 @@
   </div>
 {/snippet}
 
-<Sheet title={view === 'rule' ? 'Повтор' : sheetTitle} onclose={() => ui.close()} {guard} {view} footer={asking ? ask : undefined}>
+<Sheet title={view === 'rule' ? 'Повтор' : view === 'category' ? 'Категория' : sheetTitle} onclose={() => ui.close()} {guard} {view} footer={asking ? ask : undefined}>
   {#if view === 'main'}
     <input
       class="title"
@@ -214,21 +216,19 @@
       enterkeyhint="done"
       onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()} />
 
-    {#if !isNew || d.date}
+    {#if !isNew}
       <div class="seg" role="group" aria-label="Статус">
         <button class:on={d.status === 'done'} onclick={() => setStatusDraft('done')}><Icon name="check" size={16} stroke={2.6} />{d.status === 'done' ? 'Сделано' : 'Отметить сделанным'}</button>
       </div>
     {/if}
 
-    <div class="cats">
-      {#each categories as c (c.id)}
-        <button class="cat" class:on={d.category === c.id} style:--c={c.color} onclick={() => (d.category = c.id)}>
-          <span class="dot"></span>{c.name}
-        </button>
-      {/each}
-    </div>
-
     <div class="card group">
+      <button class="row nav" onclick={() => (view = 'category')}>
+        <span class="ic"><span class="dot" style:--c={cat?.color}></span></span>
+        <span class="name">Категория</span>
+        <span class="value">{cat?.name ?? d.category}</span>
+        <Icon name="right" size={16} />
+      </button>
       <div class="row">
         <Icon name="calendar" size={19} />
         <span class="name">Дата</span>
@@ -290,13 +290,7 @@
           <button class="link" onclick={() => (d.deadline = d.date || app.today)}>Добавить</button>
         {/if}
       </div>
-      <label class="row">
-        <Icon name="bell" size={19} />
-        <span class="name">Напомнить</span>
-        <input class="inline wide" bind:value={d.remind} placeholder={d.allDay ? '09:00; 1d 09:00' : '30m; 1h; 1d'} autocapitalize="off" spellcheck="false" />
-      </label>
     </div>
-    {#if d.remind}<p class="note-hint">Напоминания пока не отправляются: они записываются, а присылать их приложение научится позже.</p>{/if}
 
     {#if !isNew && series}
       <div class="facts">
@@ -358,6 +352,21 @@
         <button class="btn danger wide" onclick={remove}><Icon name="trash" size={18} />Удалить</button>
       </div>
     {/if}
+  {:else if view === 'category'}
+    <div class="card group">
+      {#each categories as c (c.id)}
+        <button
+          class="row nav"
+          onclick={() => {
+            d.category = c.id;
+            view = 'main';
+          }}>
+          <span class="ic"><span class="dot" style:--c={c.color}></span></span>
+          <span class="name">{c.name}</span>
+          {#if d.category === c.id}<Icon name="check" size={18} stroke={2.6} />{/if}
+        </button>
+      {/each}
+    </div>
   {:else}
     <div class="card group">
       {#each freqs as o (o.label)}
@@ -437,32 +446,14 @@
     background: var(--accent);
     color: var(--on-accent);
   }
-  .cats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 14px;
-  }
-  .cat {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 32px;
-    padding: 4px 11px 4px 9px;
-    border-radius: 999px;
-    background: var(--surface-2);
-    font-size: 14px;
-  }
-  .cat .dot {
-    width: 10px;
-    height: 10px;
+  /* The category's colour in the place of a row's icon. */
+  .dot {
+    display: block;
+    width: 12px;
+    height: 12px;
+    margin: 0 auto;
     border-radius: 50%;
     background: var(--c);
-  }
-  .cat.on {
-    background: color-mix(in srgb, var(--c) 45%, var(--surface));
-    font-weight: 650;
-    box-shadow: inset 0 0 0 1.5px var(--c);
   }
   .group {
     overflow: hidden;

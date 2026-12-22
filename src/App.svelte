@@ -6,6 +6,7 @@
   import ContextMenu from './components/ContextMenu.svelte';
   import Dialog from './components/Dialog.svelte';
   import ItemSheet from './components/ItemSheet.svelte';
+  import NewCard from './components/NewCard.svelte';
   import Rail from './components/Rail.svelte';
   import TabBar from './components/TabBar.svelte';
   import WorkSheet from './components/WorkSheet.svelte';
@@ -83,9 +84,13 @@
     {#key sheet}
       <WorkSheet item={sheet.item} />
     {/key}
+  {:else if sheet?.kind === 'new' && !sheet.full && sheet.slot.date && sheet.slot.start}
+    {#key sheet}
+      <NewCard slot={sheet.slot} category={sheet.category} parent={sheet.parent} />
+    {/key}
   {:else if sheet?.kind === 'new'}
     {#key sheet}
-      <ItemSheet slot={sheet.slot} category={sheet.category} parent={sheet.parent} />
+      <ItemSheet slot={sheet.slot} category={sheet.category} parent={sheet.parent} title={sheet.title} />
     {/key}
   {:else if sheet?.kind === 'category'}
     {#key sheet}

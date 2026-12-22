@@ -5,7 +5,7 @@
 import { deleteFollowing, deleteItem, draftOf, moveItem, saveDraft, type Slot } from './actions';
 import type { Item } from './model';
 import { app } from './store.svelte';
-import { ui } from './ui.svelte';
+import { ui, type Point } from './ui.svelte';
 
 function deleted(opId: string): void {
   if (!opId) return;
@@ -14,7 +14,7 @@ function deleted(opId: string): void {
   });
 }
 
-export function askDelete(i: Item): void {
+export function askDelete(i: Item, at?: Point): void {
   if (!i.series) {
     deleted(deleteItem(i));
     return;
@@ -22,6 +22,7 @@ export function askDelete(i: Item): void {
   ui.dialog = {
     text: `Удалить повтор «${i.title}»?`,
     note: 'Отмеченные раньше экземпляры останутся.',
+    at,
     buttons: [
       { label: 'Только этот', run: () => deleted(deleteItem(i)) },
       { label: 'Этот и все следующие', danger: true, run: () => deleted(deleteFollowing(i)) },
@@ -31,7 +32,7 @@ export function askDelete(i: Item): void {
 
 /** A block dragged or stretched. An occurrence of a series that keeps its day asks whether its new time is for
  *  the following ones too; one moved to another day changes alone. */
-export function askMove(i: Item, slot: Slot): void {
+export function askMove(i: Item, slot: Slot, at?: Point): void {
   if (!i.series || !i.start || !slot.start || slot.date !== i.date) {
     moveItem(i, slot);
     return;
@@ -40,6 +41,7 @@ export function askMove(i: Item, slot: Slot): void {
   const d = { ...draftOf(app.model, i), start: slot.start, end: slot.end };
   ui.dialog = {
     text: `Новое время повтора «${i.title}»: ${slot.start}–${slot.end}`,
+    at,
     buttons: [
       { label: 'Только этот', run: () => moveItem(i, slot) },
       { label: 'Этот и следующие', run: () => saveDraft(i, d, 'following') },
@@ -48,7 +50,7 @@ export function askMove(i: Item, slot: Slot): void {
 }
 
 /** Another category; for an occurrence of a series, only it or the series from it on. */
-export function askCategory(i: Item, category: string): void {
+export function askCategory(i: Item, category: string, at?: Point): void {
   const d = { ...draftOf(app.model, i), category };
   if (!i.series) {
     saveDraft(i, d, 'one');
@@ -56,6 +58,7 @@ export function askCategory(i: Item, category: string): void {
   }
   ui.dialog = {
     text: `Сменить категорию повтора «${i.title}»?`,
+    at,
     buttons: [
       { label: 'Только этот', run: () => saveDraft(i, d, 'one') },
       { label: 'Этот и следующие', run: () => saveDraft(i, d, 'following') },
