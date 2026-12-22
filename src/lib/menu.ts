@@ -14,6 +14,11 @@ function deleted(opId: string): void {
   });
 }
 
+/** Remove one item at once, with «Вернуть»: an occurrence of a series goes alone. */
+export function removeOne(i: Item): void {
+  deleted(deleteItem(i));
+}
+
 export function askDelete(i: Item, at?: Point): void {
   if (!i.series) {
     deleted(deleteItem(i));

@@ -114,13 +114,14 @@ export function duplicateItem(i: Item): string {
   return app.enqueue({ message: `Копия: ${describe(i)}`, changes: [{ t: 'item', kind: 'add', row }] });
 }
 
-export function addToList(title: string, category: string, parent = ''): void {
+/** A task into a list; with a date, an all-day task of that day. */
+export function addToList(title: string, category: string, parent = '', date = ''): void {
   const m = app.model;
   const row = itemRow({
-    id: newId(m), date: '', start: '', end: '', days: 1, tz: '', title: title.trim(), category, status: '',
+    id: newId(m), date, start: '', end: '', days: 1, tz: date ? deviceTz() : '', title: title.trim(), category, status: '',
     at: '', deadline: '', remind: '', parent, series: '', occurrence: '', note: '',
   });
-  app.enqueue({ message: `В список: «${row.title}»`, changes: [{ t: 'item', kind: 'add', row }] });
+  app.enqueue({ message: date ? `Новое: «${row.title}» ${date}` : `В список: «${row.title}»`, changes: [{ t: 'item', kind: 'add', row }] });
 }
 
 // ——— The item sheet ———

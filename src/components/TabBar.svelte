@@ -12,7 +12,7 @@
   }
 
   const tabs: Tab[] = [
-    { path: '/cats', icon: 'checkbox', label: 'Категории' },
+    { path: '/cats', icon: 'checkbox', label: 'Задачи' },
     { path: '/', icon: 'calendar', label: 'Календарь' },
     { path: '/settings', icon: 'settings', label: 'Настройки' },
   ];

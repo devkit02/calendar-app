@@ -29,7 +29,8 @@
   import { NEW_MIN } from '../lib/day';
   import { focusField } from '../lib/keyboard';
   import { askDelete } from '../lib/menu';
-  import { INBOX, WORK_CALENDAR, type Item } from '../lib/model';
+  import { parentCandidates } from '../lib/lists';
+  import { categoryName, colorOf, INBOX, WORK_CALENDAR, type Item } from '../lib/model';
   import { describeRule, type Freq, type Rule } from '../lib/rrule';
   import { app } from '../lib/store.svelte';
   import { addDays, deviceTz, fmtDuration, fmtRelDay, fmtShort, fromMin, toMin, weekday, WEEKDAYS } from '../lib/time';
@@ -64,7 +65,7 @@
   let d = $state<Draft>(structuredClone(initial));
   const initialJson = JSON.stringify(initial);
 
-  type Panel = 'time' | 'category' | 'more';
+  type Panel = 'time' | 'category' | 'more' | 'parent';
   let panel = $state<Panel | null>(null);
   /** The control that opened the panel: on a computer the panel stands next to it. */
   let trigger = $state<HTMLElement | null>(null);
@@ -86,7 +87,15 @@
   const series = $derived(base.series ? m.seriesById.get(base.series) : undefined);
   const children = $derived(base.id ? (m.children.get(base.id) ?? []) : []);
   const project = $derived(d.parent ? m.byId.get(d.parent) : undefined);
-  const canSub = $derived(!isNew && !work && !base.virtual && !base.parent);
+  const canSub = $derived(!isNew && !work && !base.virtual && !d.parent);
+  /** It can go into another task: not a repeat, and with no sub-tasks of its own (one level). */
+  const canParent = $derived(!isNew && !work && !base.series && !children.length);
+  const parents = $derived.by(() => {
+    if (panel !== 'parent') return [];
+    const q = query.trim().toLowerCase();
+    const all = parentCandidates(m, base, app.today);
+    return (q ? all.filter((x) => x.title.toLowerCase().includes(q)) : all).slice(0, 40);
+  });
   const cats = $derived(m.categories.filter((c) => c.id !== WORK_CALENDAR && (!c.archived || c.id === d.category)));
   const found = $derived.by(() => {
     const q = query.trim().toLowerCase();
@@ -282,6 +291,11 @@
 
   function pick(id: string) {
     d.category = id;
+    panel = null;
+  }
+
+  function pickParent(id: string) {
+    d.parent = id;
     panel = null;
   }
 
@@ -533,14 +547,35 @@
 {#snippet morePanel()}
   <div class="opts">
     <button class="opt" onclick={duplicate}><Icon name="copy" size={16} /><span class="name">Дублировать</span></button>
-    {#if canSub}<button class="opt" onclick={startSub}><Icon name="plus" size={16} /><span class="name">Подпункт</span></button>{/if}
+    {#if canSub}<button class="opt" onclick={startSub}><Icon name="plus" size={16} /><span class="name">Подзадача</span></button>{/if}
+    {#if canParent && !d.parent}<button class="opt" onclick={() => ((query = ''), (panel = 'parent'))}><Icon name="sub" size={16} /><span class="name">Вложить в задачу…</span></button>{/if}
     {#if series}<button class="opt" onclick={finishSeries}><Icon name="repeat" size={16} /><span class="name">Закончить повтор здесь</span></button>{/if}
     <button class="opt danger" onclick={remove}><Icon name="trash" size={16} /><span class="name">Удалить</span></button>
   </div>
 {/snippet}
 
+{#snippet parentPanel()}
+  <input
+    class="search"
+    placeholder="Найти задачу"
+    bind:value={query}
+    use:focusWide
+    onkeydown={(e) => e.key === 'Enter' && parents[0] && pickParent(parents[0].id)} />
+  <div class="opts">
+    {#each parents as p (p.id)}
+      <button class="opt" onclick={() => pickParent(p.id)}>
+        <span class="dot" style:--c={colorOf(m, p.category)}></span>
+        <span class="name">{p.title}</span>
+        <span class="opt-meta">{p.date ? fmtShort(p.date) : categoryName(m, p.category)}</span>
+      </button>
+    {:else}
+      <p class="none">Нет подходящих задач</p>
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet panelBody()}
-  {#if panel === 'time'}{@render timePanel()}{:else if panel === 'category'}{@render categoryPanel()}{:else if panel === 'more'}{@render morePanel()}{/if}
+  {#if panel === 'time'}{@render timePanel()}{:else if panel === 'category'}{@render categoryPanel()}{:else if panel === 'more'}{@render morePanel()}{:else if panel === 'parent'}{@render parentPanel()}{/if}
 {/snippet}
 
 {#if !ui.wide}<div class="overlay" role="presentation" onpointerdown={() => finish()}></div>{/if}
@@ -637,13 +672,16 @@
           {/each}
           <form class="check" onsubmit={addSub}>
             <Icon name="plus" size={14} />
-            <input class="sub-input" bind:this={subEl} bind:value={sub} placeholder="Подпункт" enterkeyhint="done" />
+            <input class="sub-input" bind:this={subEl} bind:value={sub} placeholder="Подзадача" enterkeyhint="done" />
           </form>
         </div>
       {/if}
 
       {#if project}
-        <button class="project" onclick={() => project && openOther(project)}><Icon name="folder" size={15} />{project.title}</button>
+        <div class="project-row">
+          <button class="project" title="Открыть задачу" onclick={() => project && openOther(project)}><Icon name="sub" size={15} />{project.title}</button>
+          <button class="x" title="Достать из задачи" aria-label="Достать из задачи" onclick={() => (d.parent = '')}><Icon name="x" size={13} /></button>
+        </div>
       {/if}
     </div>
 
@@ -672,7 +710,7 @@
 
 {#if panel && ui.wide}
   {#key panel}
-    <div class="pop {panel}" bind:this={popEl} data-align={panel === 'more' ? 'end' : 'start'} use:popover={trigger}>
+    <div class="pop {panel}" bind:this={popEl} data-align={panel === 'more' || panel === 'parent' ? 'end' : 'start'} use:popover={trigger}>
       {@render panelBody()}
     </div>
   {/key}
@@ -1000,6 +1038,33 @@
   }
   .pop.more {
     width: 230px;
+  }
+  .pop.parent {
+    width: 300px;
+  }
+  .opt-meta {
+    flex: none;
+    max-width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-3);
+    font-size: 12.5px;
+  }
+  .opt .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .none {
+    margin: 8px;
+    color: var(--text-3);
+    font-size: 14px;
+  }
+  .project-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
   .phone-panel {
     padding: 8px 10px 10px;

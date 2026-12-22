@@ -13,8 +13,7 @@
   import { router } from './lib/router.svelte';
   import { app } from './lib/store.svelte';
   import { ui } from './lib/ui.svelte';
-  import Categories from './screens/Categories.svelte';
-  import Category from './screens/Category.svelte';
+  import Tasks from './screens/Tasks.svelte';
   import Day from './screens/Day.svelte';
   import Settings from './screens/Settings.svelte';
   import Week from './screens/Week.svelte';
@@ -57,12 +56,8 @@
   {/if}
 
   <main>
-    {#if router.path === '/cats'}
-      <Categories />
-    {:else if router.path === '/cat'}
-      {#key router.params.id}
-        <Category id={router.params.id ?? ''} />
-      {/key}
+    {#if router.path === '/cats' || router.path === '/cat'}
+      <Tasks />
     {:else if router.path === '/settings'}
       <Settings />
     {:else if ui.wide}

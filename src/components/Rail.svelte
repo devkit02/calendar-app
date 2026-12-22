@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The narrow panel on the left of a computer screen, icons only: categories and the calendar at the top,
+  // The narrow panel on the left of a computer screen, icons only: tasks and the calendar at the top,
   // sync and settings at the bottom.
 
   import { router } from '../lib/router.svelte';
@@ -10,7 +10,7 @@
 </script>
 
 <nav class="rail" aria-label="Разделы">
-  <a href="#/cats" class:on={section === 'cats'} title="Категории" aria-label="Категории"><Icon name="checkbox" size={22} /></a>
+  <a href="#/cats" class:on={section === 'cats'} title="Задачи" aria-label="Задачи"><Icon name="checkbox" size={22} /></a>
   <a href="#/" class:on={section === 'cal'} title="Календарь" aria-label="Календарь"><Icon name="calendar" size={22} /></a>
   <div class="spacer"></div>
   <div class="sync"><SyncButton /></div>
