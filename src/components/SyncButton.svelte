@@ -3,9 +3,16 @@
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
+  const STUCK_MS = 60_000;
+
   const pending = $derived(app.outbox.length);
   const offline = $derived(app.error?.kind === 'offline');
   const failed = $derived(!!app.error && !offline);
+  // Edits wait about 20 seconds to go in one commit; that is no news. The count shows when they are stuck: no network,
+  // an error, or still waiting after a minute.
+  const stuck = $derived(
+    pending > 0 && (!!app.error || app.now - Math.min(...app.outbox.map((o) => o.createdAt)) > STUCK_MS),
+  );
 
   function click() {
     if (!app.configured) {
@@ -23,15 +30,17 @@
         ? 'Синхронизация…'
         : app.error
           ? app.error.message
-          : pending
+          : stuck
             ? `Не отправлено: ${pending}`
-            : 'Всё синхронизировано',
+            : pending
+              ? 'Правки уйдут через несколько секунд'
+              : 'Всё синхронизировано',
   );
 </script>
 
 <button class="sync" class:failed class:offline onclick={click} aria-label={title} {title}>
   <span class="icon" class:spinning={app.syncing}><Icon name={offline ? 'offline' : 'sync'} size={20} /></span>
-  {#if pending}
+  {#if stuck}
     <span class="badge num"><Icon name="up" size={11} stroke={3} />{pending}</span>
   {:else if failed}
     <span class="dot"></span>

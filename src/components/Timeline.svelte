@@ -204,12 +204,14 @@
     font-weight: 700;
     font-size: 10.5px;
   }
+  /* The thin line across the other days lies over the blocks, fainter than today's. */
   .now-all {
     position: absolute;
+    z-index: 2;
     left: 46px;
     right: 0;
     height: 1px;
-    background: color-mix(in srgb, var(--now) 70%, transparent);
+    background: color-mix(in srgb, var(--now) 45%, transparent);
     pointer-events: none;
   }
   .gutter .band-label {
