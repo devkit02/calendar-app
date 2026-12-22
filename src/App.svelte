@@ -5,11 +5,9 @@
   import Icon from './components/Icon.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import Dialog from './components/Dialog.svelte';
-  import ItemSheet from './components/ItemSheet.svelte';
-  import NewCard from './components/NewCard.svelte';
+  import ItemCard from './components/ItemCard.svelte';
   import Rail from './components/Rail.svelte';
   import TabBar from './components/TabBar.svelte';
-  import WorkSheet from './components/WorkSheet.svelte';
   import { drag } from './lib/drag.svelte';
   import { trackViewport } from './lib/keyboard';
   import { router } from './lib/router.svelte';
@@ -78,19 +76,11 @@
 
   {#if sheet?.kind === 'item'}
     {#key sheet}
-      <ItemSheet item={sheet.item} />
-    {/key}
-  {:else if sheet?.kind === 'work'}
-    {#key sheet}
-      <WorkSheet item={sheet.item} />
-    {/key}
-  {:else if sheet?.kind === 'new' && !sheet.full && sheet.slot.date && sheet.slot.start}
-    {#key sheet}
-      <NewCard slot={sheet.slot} category={sheet.category} parent={sheet.parent} />
+      <ItemCard item={sheet.item} anchor={sheet.anchor} />
     {/key}
   {:else if sheet?.kind === 'new'}
     {#key sheet}
-      <ItemSheet slot={sheet.slot} category={sheet.category} parent={sheet.parent} title={sheet.title} />
+      <ItemCard slot={sheet.slot} category={sheet.category} parent={sheet.parent} />
     {/key}
   {:else if sheet?.kind === 'category'}
     {#key sheet}

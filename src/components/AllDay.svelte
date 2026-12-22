@@ -25,7 +25,8 @@
   function down(e: PointerEvent, i: Item) {
     if ((e.target as HTMLElement).closest('.mark')) return;
     // A meeting of the work calendar is only opened.
-    drag.press(e, { mode: 'move', item: i.work ? undefined : i, onTap: () => ui.openItem(i) });
+    const el = e.currentTarget as HTMLElement;
+    drag.press(e, { mode: 'move', item: i.work ? undefined : i, onTap: () => ui.openItem(i, el) });
   }
 </script>
 
@@ -42,7 +43,7 @@
       tabindex="0"
       onpointerdown={(e) => down(e, i)}
       oncontextmenu={(e) => menu(e, i)}
-      onkeydown={(e) => e.key === 'Enter' && ui.openItem(i)}>
+      onkeydown={(e) => e.key === 'Enter' && ui.openItem(i, e.currentTarget)}>
       {#if upcomingRepeat(i, app.now)}
         <span class="loop" role="img" aria-label="Повтор"><Icon name="loop" size={11} stroke={2.6} /></span>
       {:else if !i.work}

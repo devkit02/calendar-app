@@ -31,11 +31,12 @@
   }
 
   function down(e: PointerEvent, i: Item) {
+    const el = e.currentTarget as HTMLElement;
     drag.press(e, {
       mode: 'place',
       item: i,
       onTap: () => {
-        if (ui.wide) ui.openItem(i);
+        if (ui.wide) ui.openItem(i, el);
         else ui.armed = ui.armed?.id === i.id ? null : i;
       },
     });
@@ -63,7 +64,7 @@
           role="button"
           tabindex="0"
           onpointerdown={(e) => down(e, i)}
-          onkeydown={(e) => e.key === 'Enter' && ui.openItem(i)}>
+          onkeydown={(e) => e.key === 'Enter' && ui.openItem(i, e.currentTarget)}>
           <span class="title">{i.title}</span>
           {#if i.parent && m.byId.get(i.parent)}<span class="sub">{m.byId.get(i.parent)?.title}</span>{/if}
           {#if i.deadline}<span class="sub">до {i.deadline}</span>{/if}

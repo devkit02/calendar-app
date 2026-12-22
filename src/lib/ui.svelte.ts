@@ -13,6 +13,14 @@ export interface Dialog {
   buttons: { label: string; danger?: boolean; run: () => void }[];
 }
 
+/** Where on the screen something is, e.g. the block a card opens beside. */
+export interface Rect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface Point {
   x: number;
   y: number;
@@ -25,12 +33,10 @@ export interface Toast {
 }
 
 export type SheetState =
-  | { kind: 'item'; item: Item }
-  /** A meeting of the work calendar: it is only shown. */
-  | { kind: 'work'; item: Item }
-  /** A new item: at a slot, or into a list (date empty). At a time it opens the quick card next to the slot; full is the
-   * whole sheet, with what the quick card had. */
-  | { kind: 'new'; slot: Slot; category?: string; parent?: string; title?: string; full?: boolean }
+  /** An item in its card, beside what was tapped (anchor). A meeting of the work calendar is only shown. */
+  | { kind: 'item'; item: Item; anchor?: Rect }
+  /** A new item at a slot: its card stands beside the new block. */
+  | { kind: 'new'; slot: Slot; category?: string; parent?: string }
   | { kind: 'category'; category: Category | null };
 
 const PANEL_KEY = 'calendar.panel';
@@ -74,8 +80,10 @@ class UI {
     mq.addEventListener('change', () => (this.wide = mq.matches));
   }
 
-  openItem(item: Item): void {
-    this.sheet = item.work ? { kind: 'work', item } : { kind: 'item', item };
+  /** from: the element tapped, or where it was; the card opens beside it on a computer. */
+  openItem(item: Item, from?: Element | Rect | null): void {
+    const r = from instanceof Element ? from.getBoundingClientRect() : from;
+    this.sheet = { kind: 'item', item, anchor: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : undefined };
   }
 
   /** Call in the tap itself: the title field gets the keyboard on iOS only then. */

@@ -46,11 +46,12 @@
   function down(e: PointerEvent) {
     if ((e.target as HTMLElement).closest('.mark')) return;
     // A meeting of the work calendar and the tail of yesterday's block are only opened.
+    const el = e.currentTarget as HTMLElement;
     if (block.fromPrev || item.work) {
-      drag.press(e, { mode: 'move', onTap: () => ui.openItem(item) });
+      drag.press(e, { mode: 'move', onTap: () => ui.openItem(item, el) });
       return;
     }
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const r = el.getBoundingClientRect();
     const zone = e.pointerType === 'mouse' ? 7 : 14;
     const bottom = e.clientY > r.bottom - zone;
     // The top edge only where the block is tall enough to still be grabbed in the middle; not on the tail of a block.
@@ -62,7 +63,7 @@
       start: block.start,
       end: block.end,
       scroller,
-      onTap: () => ui.openItem(item),
+      onTap: () => ui.openItem(item, el),
     });
   }
 
@@ -101,7 +102,7 @@
   tabindex="0"
   onpointerdown={down}
   oncontextmenu={menu}
-  onkeydown={(e) => e.key === 'Enter' && ui.openItem(item)}>
+  onkeydown={(e) => e.key === 'Enter' && ui.openItem(item, e.currentTarget)}>
   <!-- The circle sits in the title's line, so the time below gets the whole width. -->
   <div class="head">
     {#if repeat}

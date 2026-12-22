@@ -59,7 +59,7 @@
   }
 
   /** The series' next occurrence from today: its row, or the one shown from the rule. */
-  function openNext(s: Series) {
+  function openNext(s: Series, from: Element) {
     if (!s.rule) return;
     let d = s.from > app.today ? s.from : app.today;
     for (let n = 0; n < 800; n++, d = addDays(d, 1)) {
@@ -67,7 +67,7 @@
       if (!occursOn(s.rule, s.from, s.until, d)) continue;
       const row = m.overrides.get(`${s.id}|${d}`);
       if (row?.status === 'cancelled') continue;
-      ui.openItem(row ?? virtualItem(s, d));
+      ui.openItem(row ?? virtualItem(s, d), from);
       return;
     }
     ui.flash('У повтора больше нет экземпляров');
@@ -109,7 +109,7 @@
     {#each list as i (i.id)}
       <div class="row">
         <button class="tick" aria-label="Отметить сделанным" onclick={() => setStatus(i, 'done')}></button>
-        <button class="main" onclick={() => ui.openItem(i)}>
+        <button class="main" onclick={(e) => ui.openItem(i, e.currentTarget)}>
           <span class="title">{i.title}</span>
           {#if i.deadline || m.children.get(i.id)?.length || i.parent}
             <span class="meta">
@@ -138,7 +138,7 @@
           {:else}
             <button class="tick" aria-label="Отметить сделанным" onclick={() => setStatus(i, 'done')}></button>
           {/if}
-          <button class="main" onclick={() => ui.openItem(i)}>
+          <button class="main" onclick={(e) => ui.openItem(i, e.currentTarget)}>
             <span class="title">{i.title}</span>
             <span class="meta" class:late={!work && i.date < app.today}>{meta(i)}</span>
           </button>
@@ -151,7 +151,7 @@
     <div class="section-title">Повторы · {series.length}</div>
     <div class="card list">
       {#each series as s (s.id)}
-        <button class="row main" onclick={() => openNext(s)}>
+        <button class="row main" onclick={(e) => openNext(s, e.currentTarget)}>
           <Icon name="repeat" size={17} />
           <span class="col">
             <span class="title">{s.title}</span>
@@ -166,7 +166,7 @@
     <div class="section-title">{work ? 'Прошли' : 'Сделано'} · {done.length}</div>
     <div class="card list">
       {#each done.slice(0, shown) as i (i.id)}
-        <button class="row main" onclick={() => ui.openItem(i)}>
+        <button class="row main" onclick={(e) => ui.openItem(i, e.currentTarget)}>
           {#if work}<span class="wdot"></span>{:else}<span class="tick on"><Icon name="check" size={12} stroke={3} /></span>{/if}
           <span class="col">
             <span class="title">{i.title}</span>

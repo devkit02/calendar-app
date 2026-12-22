@@ -37,7 +37,7 @@
   const showNow = $derived(dates.includes(nowDate));
   const nowY = $derived(scale.y(nowMin));
   const nowLabel = $derived(`${Math.floor(nowMin / 60)}:${String(nowMin % 60).padStart(2, '0')}`);
-  // The new block while its quick card is open (NewCard).
+  // The new block while its card is open (ItemCard).
   const ghost = $derived.by(() => {
     const g = ui.ghost;
     if (!g || !dates.includes(g.date)) return null;
