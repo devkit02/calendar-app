@@ -4,7 +4,7 @@
   // A tap opens its card, a right click its menu. In «Разобрать» two buttons sort it out at once: it didn't happen,
   // or put it elsewhere.
 
-  import { setStatus } from '../lib/actions';
+  import { isDetached, setStatus } from '../lib/actions';
   import { removeOne } from '../lib/menu';
   import { colorOf, categoryName, type Item } from '../lib/model';
   import { app } from '../lib/store.svelte';
@@ -88,7 +88,7 @@
       {#if kids.length}<span class="kids" title="Подзадачи"><Icon name="list" size={13} />{doneKids.length}/{kids.length}</span>{/if}
       {#if item.note.trim()}<span class="ico has-note" title="Есть описание"><Icon name="note" size={13} /></span>{/if}
       {#if showCat}<span class="cat" title={categoryName(m, item.category)}><span class="dot" style:--c={colorOf(m, item.category)}></span><span class="cat-name">{categoryName(m, item.category)}</span></span>{/if}
-      {#if item.series}<span class="ico"><Icon name="loop" size={13} stroke={2.2} /></span>{/if}
+      {#if item.series && !isDetached(m, item)}<span class="ico"><Icon name="loop" size={13} stroke={2.2} /></span>{/if}
       {#if whenText}<span class="when" class:past={item.date < app.today}>{whenText}</span>{/if}
       {#if item.deadline}<span class="deadline" class:late={!done && item.deadline < app.today} title="Срок"><Icon name="flag" size={12} />{fmtShort(item.deadline)}</span>{/if}
     </span>

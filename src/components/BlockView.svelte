@@ -5,7 +5,7 @@
   // itself once it is over. Where blocks overlap, the place comes from layout in day.ts. Text that doesn't fit is cut
   // off without an ellipsis: the dots would take the room of letters.
 
-  import { hasEnded, setStatus, upcomingRepeat } from '../lib/actions';
+  import { hasEnded, isDetached, setStatus, upcomingRepeat } from '../lib/actions';
   import { HEADER_PX, MIN_SPAN, type Block } from '../lib/day';
   import type { Scale } from '../lib/scale';
   import { drag } from '../lib/drag.svelte';
@@ -26,7 +26,8 @@
   const height = $derived(Math.max(scale.y(block.end) - top, hidden ? 4 : MIN_SPAN * ppm));
   const tiny = $derived(height < 9);
   const ended = $derived(hasEnded(item, app.now));
-  const repeat = $derived(upcomingRepeat(item, app.now));
+  // A moved occurrence is on its own: it gets the circle at once.
+  const repeat = $derived(upcomingRepeat(item, app.now) && !isDetached(app.model, item));
   const faded = $derived(item.status === 'done' || (!!item.work && ended));
   // A faded block stays opaque: blocks lie on top of each other.
   const tint = $derived(faded ? `color-mix(in srgb, ${color} 45%, var(--surface))` : color);
