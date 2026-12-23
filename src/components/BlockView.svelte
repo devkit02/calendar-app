@@ -52,10 +52,10 @@
       return;
     }
     const r = el.getBoundingClientRect();
-    const zone = e.pointerType === 'mouse' ? 7 : 14;
+    const zone = e.pointerType === 'mouse' ? edgeOf(7, 6) : edgeOf(14, 12);
     const bottom = e.clientY > r.bottom - zone;
-    // The top edge only where the block is tall enough to still be grabbed in the middle; not on the tail of a block.
-    const top = !bottom && height >= 30 && !block.fromPrev && e.clientY < r.top + zone;
+    // Not the top of the tail of yesterday's block: its start is yesterday.
+    const top = !bottom && !block.fromPrev && e.clientY < r.top + zone;
     drag.press(e, {
       mode: bottom ? 'resize' : top ? 'resize-start' : 'move',
       item,
@@ -65,6 +65,12 @@
       scroller,
       onTap: () => ui.openItem(item, el),
     });
+  }
+
+  /** The strip at the top and at the bottom that stretches the block, px. A short block keeps a middle to move it
+   *  by: 6 px for the mouse, 12 for a finger. */
+  function edgeOf(px: number, middle: number): number {
+    return Math.max(2, Math.min(px, (height - middle) / 2));
   }
 
   function menu(e: MouseEvent) {
@@ -98,6 +104,7 @@
   style:width
   style:padding-right={clear}
   style:z-index={2 + block.depth * 10 + block.slot}
+  style:--edge="{edgeOf(7, 6)}px"
   role="button"
   tabindex="0"
   onpointerdown={down}
@@ -134,14 +141,14 @@
     touch-action: pan-y;
     -webkit-touch-callout: none;
   }
-  /* The top and bottom edges stretch the block. */
-  .block:not(.compact)::before {
+  /* The top and bottom edges stretch the block: the cursor shows where (--edge, a quarter of a short block). */
+  .block::before {
     content: '';
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
-    height: 6px;
+    height: var(--edge, 6px);
     cursor: ns-resize;
   }
   .block.work::before,
@@ -155,7 +162,7 @@
     left: 0;
     right: 0;
     bottom: 0;
-    height: 6px;
+    height: var(--edge, 6px);
     cursor: ns-resize;
   }
   .block.tiny > * {

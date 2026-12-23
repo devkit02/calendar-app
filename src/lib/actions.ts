@@ -200,10 +200,18 @@ function ruleChanged(s: Series, d: Draft): boolean {
   return (d.rule ? ruleText(d.rule) : '') !== s.ruleText || d.until !== s.until;
 }
 
+/** An occurrence already moved off its series' day or time: it is on its own, and changes alone without the question
+ *  «только этот или этот и следующие». Its row still names the series, so the series doesn't show it again. */
+export function isDetached(m: Model, i: Item): boolean {
+  if (!i.series || i.virtual || !i.occurrence) return false;
+  const s = m.seriesById.get(i.series);
+  return !s || i.date !== i.occurrence || i.start !== s.start || i.end !== s.end;
+}
+
 /** A draft of a series occurrence changes the series itself: then the user picks «только этот» or «этот и следующие». */
 export function needsScope(m: Model, i: Item, d: Draft): boolean {
   const s = i.series ? m.seriesById.get(i.series) : undefined;
-  if (!s || ruleChanged(s, d)) return false;
+  if (!s || ruleChanged(s, d) || isDetached(m, i)) return false;
   const tc = templateChanges(s, d);
   // An occurrence that differs from the series already: compare with the occurrence, not the template.
   return Object.keys(tc).some((k) => {

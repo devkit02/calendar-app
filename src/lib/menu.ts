@@ -1,8 +1,8 @@
-// What the context menu of a block does, and the questions about a series it shares with the item sheet and
+// What the context menu of a block does, and the questions about a series it shares with the item card and
 // dragging: deleting, another category or another time of an occurrence apply to only it, or to it and the
-// following ones.
+// following ones. An occurrence already moved off its series' time is on its own: no question, only it changes.
 
-import { deleteFollowing, deleteItem, draftOf, moveItem, saveDraft, type Slot } from './actions';
+import { deleteFollowing, deleteItem, draftOf, isDetached, moveItem, saveDraft, type Slot } from './actions';
 import type { Item } from './model';
 import { app } from './store.svelte';
 import { ui, type Point } from './ui.svelte';
@@ -20,7 +20,7 @@ export function removeOne(i: Item): void {
 }
 
 export function askDelete(i: Item, at?: Point): void {
-  if (!i.series) {
+  if (!i.series || isDetached(app.model, i)) {
     deleted(deleteItem(i));
     return;
   }
@@ -38,7 +38,7 @@ export function askDelete(i: Item, at?: Point): void {
 /** A block dragged or stretched. An occurrence of a series that keeps its day asks whether its new time is for
  *  the following ones too; one moved to another day changes alone. */
 export function askMove(i: Item, slot: Slot, at?: Point): void {
-  if (!i.series || !i.start || !slot.start || slot.date !== i.date) {
+  if (!i.series || isDetached(app.model, i) || !i.start || !slot.start || slot.date !== i.date) {
     moveItem(i, slot);
     return;
   }
@@ -57,7 +57,7 @@ export function askMove(i: Item, slot: Slot, at?: Point): void {
 /** Another category; for an occurrence of a series, only it or the series from it on. */
 export function askCategory(i: Item, category: string, at?: Point): void {
   const d = { ...draftOf(app.model, i), category };
-  if (!i.series) {
+  if (!i.series || isDetached(app.model, i)) {
     saveDraft(i, d, 'one');
     return;
   }

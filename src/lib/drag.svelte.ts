@@ -41,6 +41,8 @@ export interface PressSpec {
 
 const SNAP = 15;
 const HOLD_MS = 380;
+/** How far a finger may drift while it holds, px: more is a scroll. */
+const HOLD_SLOP = 10;
 
 function snap(min: number): number {
   return Math.round(min / SNAP) * SNAP;
@@ -99,7 +101,6 @@ class Drag {
     window.addEventListener('pointermove', this.onMove);
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onCancel);
-    window.addEventListener('touchmove', this.onTouchMove, { passive: false });
     window.addEventListener('keydown', this.onKey);
     // A finger drags after a hold; drawing a new block with a finger is a tap instead.
     if (this.touch && spec.mode !== 'create' && !this.tapOnly()) this.holdTimer = setTimeout(() => this.start(), HOLD_MS);
@@ -128,7 +129,7 @@ class Drag {
     if (!this.active) {
       if (this.touch) {
         // Moving before the hold: the finger scrolls.
-        if (dist > 8) this.end();
+        if (dist > HOLD_SLOP) this.end();
       } else if (dist > 4) {
         if (this.tapOnly()) this.end();
         else this.start();
@@ -136,10 +137,6 @@ class Drag {
       return;
     }
     this.update();
-  };
-
-  private onTouchMove = (e: TouchEvent) => {
-    if (this.active && e.cancelable) e.preventDefault();
   };
 
   private onUp = (e: PointerEvent) => {
@@ -254,7 +251,6 @@ class Drag {
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
     window.removeEventListener('pointercancel', this.onCancel);
-    window.removeEventListener('touchmove', this.onTouchMove);
     window.removeEventListener('keydown', this.onKey);
     document.documentElement.classList.remove('dragging');
     this.spec = null;
@@ -267,3 +263,14 @@ class Drag {
 }
 
 export const drag = new Drag();
+
+// While a block is dragged the page doesn't scroll under the finger. iOS Safari lets a touchmove listener stop
+// the scroll only if a listener that isn't passive was there before the touch began: one added on the press
+// itself is too late there, and the page scrolls away with the block. So this one stays on the window for good.
+window.addEventListener(
+  'touchmove',
+  (e) => {
+    if (drag.active && e.cancelable) e.preventDefault();
+  },
+  { passive: false },
+);
