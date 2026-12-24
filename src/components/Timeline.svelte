@@ -40,7 +40,7 @@
   // The new block while its card is open (ItemCard).
   const ghost = $derived.by(() => {
     const g = ui.ghost;
-    if (!g || !dates.includes(g.date)) return null;
+    if (!g || g.allDay || !dates.includes(g.date)) return null;
     const from = toMin(g.start);
     const to = Math.min(from + (blockMinutes(g.start, g.end) || NEW_MIN), 1440);
     return { ...g, top: scale.y(from), height: Math.max(scale.y(to) - scale.y(from), 15), color: colorOf(app.model, g.category) };

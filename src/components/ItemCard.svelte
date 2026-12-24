@@ -135,9 +135,9 @@
   };
   const presetKey = $derived(customRule ? 'custom' : (presets.find((p) => sameRule(p.rule, d.rule))?.key ?? 'custom'));
 
-  // The new block in the day, with the title as it is typed.
+  // The new block in the day, or its chip in the all-day row, with the title as it is typed.
   $effect(() => {
-    ui.ghost = isNew && d.date && !d.allDay ? { date: d.date, start: d.start, end: d.end, title: d.title, category: d.category } : null;
+    ui.ghost = isNew && d.date ? { date: d.date, start: d.start, end: d.end, allDay: d.allDay, days: d.days, title: d.title, category: d.category } : null;
   });
   onDestroy(() => {
     if (isNew) ui.ghost = null;

@@ -58,8 +58,9 @@ function loadHours(): { from: number; to: number } {
 
 class UI {
   sheet = $state<SheetState | null>(null);
-  /** The new block while its quick card is open: drawn in the day at its time, with the title as it is typed. */
-  ghost = $state<{ date: string; start: string; end: string; title: string; category: string } | null>(null);
+  /** The new item while its quick card is open: drawn in the day at its time, or as a chip of the all-day row for
+   * its days, with the title as it is typed. */
+  ghost = $state<{ date: string; start: string; end: string; allDay: boolean; days: number; title: string; category: string } | null>(null);
   toast = $state<Toast | null>(null);
   dialog = $state<Dialog | null>(null);
   /** The context menu of a block: right click on a computer. */

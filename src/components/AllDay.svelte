@@ -1,9 +1,11 @@
 <script lang="ts">
   // All-day items of one day: a column of chips. A chip can be dragged into time or to another day; a done one fades,
   // a meeting of the work calendar fades once its last day is over. An occurrence of a repeat on a day still ahead shows
-  // the repeat sign instead of the circle. A right click opens the chip's menu.
+  // the repeat sign instead of the circle. A right click opens the chip's menu. With create, a tap on the free part of
+  // the cell starts a new all-day item there (a list item picked in the tray goes there instead), and the cell keeps a
+  // free strip under its chips for that.
 
-  import { setStatus, upcomingRepeat } from '../lib/actions';
+  import { moveItem, setStatus, upcomingRepeat } from '../lib/actions';
   import { dayEntries } from '../lib/day';
   import { drag } from '../lib/drag.svelte';
   import { colorOf, itemKey, type Item } from '../lib/model';
@@ -12,10 +14,30 @@
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
-  let { date }: { date: string } = $props();
+  let { date, create = false }: { date: string; create?: boolean } = $props();
 
   const items = $derived(dayEntries(app.model, date).allDay);
   const over = $derived(drag.preview?.allDay && drag.preview.date === date);
+  // The new all-day item while its card is open, on each of its days.
+  const ghost = $derived.by(() => {
+    const g = ui.ghost;
+    if (!g?.allDay || date < g.date || date >= addDays(g.date, g.days)) return null;
+    return { ...g, span: g.days > 1 ? `${daysBetween(g.date, date) + 1}/${g.days}` : '', color: colorOf(app.model, g.category) };
+  });
+
+  function free(e: PointerEvent) {
+    if (!create || e.target !== e.currentTarget) return;
+    drag.press(e, {
+      mode: 'move',
+      onTap: () => {
+        if (ui.armed) {
+          moveItem(ui.armed, { date, start: '', end: '' });
+          ui.flash('Поставлено на весь день');
+          ui.armed = null;
+        } else ui.openNew({ date, start: '', end: '' });
+      },
+    });
+  }
 
   function menu(e: MouseEvent, i: Item) {
     e.preventDefault();
@@ -30,7 +52,7 @@
   }
 </script>
 
-<div class="cell" class:over data-allday={date}>
+<div class="cell" class:over class:create data-allday={date} onpointerdown={free} role="presentation">
   {#each items as i (itemKey(i))}
     {@const span = i.days > 1 ? `${daysBetween(i.date, date) + 1}/${i.days}` : ''}
     <div
@@ -55,6 +77,12 @@
       {#if span}<span class="span">{span}</span>{/if}
     </div>
   {/each}
+  {#if ghost}
+    <div class="chip new-ghost" style:--c={ghost.color}>
+      <span class="title">{ghost.title}</span>
+      {#if ghost.span}<span class="span">{ghost.span}</span>{/if}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -65,6 +93,11 @@
     gap: 3px;
     padding: 3px;
     border-radius: 8px;
+  }
+  .cell.create {
+    height: 100%;
+    padding-bottom: 12px;
+    cursor: default;
   }
   .cell.over {
     background: var(--accent-soft);
@@ -85,6 +118,13 @@
     touch-action: pan-y;
   }
   :global(html.dragging) .chip {
+    pointer-events: none;
+  }
+  /* The new item, as the new block in the time strip: the category's color, a shadow, no circle yet. */
+  .chip.new-ghost {
+    border-left: 3px solid var(--c);
+    background: color-mix(in srgb, var(--c) 55%, var(--surface));
+    box-shadow: var(--shadow-lg);
     pointer-events: none;
   }
   .chip.tentative {

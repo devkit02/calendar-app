@@ -119,7 +119,7 @@
       <div class="alldays">
         <div class="corner"></div>
         {#each week as d (d)}
-          <div class="ad" data-flash={d}><AllDay date={d} /></div>
+          <div class="ad" data-flash={d}><AllDay date={d} create /></div>
         {/each}
       </div>
       <div class="scroller" bind:this={scroller}>
