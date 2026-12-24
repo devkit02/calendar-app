@@ -246,6 +246,16 @@ export function createFromDraft(d: Draft): void {
   app.enqueue({ message: `Новое: ${describe(item)}`, changes: [{ t: 'item', kind: 'add', row: itemRow(item) }] });
 }
 
+/** The item as its card has it now: drawn in the day before it is saved. Null without a date. */
+export function previewOf(i: Item, d: Draft): Item | null {
+  const slot = slotOf(d);
+  if (!slot.date) return null;
+  return {
+    ...i, date: slot.date, start: slot.start, end: slot.end, days: slot.days ?? 1, title: d.title.trim() || i.title,
+    category: d.category, tags: [...d.tags], status: d.status, at: d.allDay ? '' : d.at,
+  };
+}
+
 function toFields(d: Draft, slot: Slot, tz: string): Item {
   return {
     id: '', date: slot.date, start: slot.start, end: slot.end, days: slot.days ?? 1, tz, title: d.title.trim(), category: d.category,

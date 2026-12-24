@@ -1,7 +1,7 @@
 // What a day shows: all-day items and timed blocks, series occurrences included, and how blocks that overlap are
 // laid out in the column.
 
-import { virtualItem, type Item, type Model } from './model';
+import { itemKey, virtualItem, type Item, type Model } from './model';
 import { occursOn } from './rrule';
 import { addDays, daysBetween, toMin } from './time';
 
@@ -51,28 +51,62 @@ function crossesMidnight(i: Item): boolean {
   return !!i.start && !!i.end && i.end < i.start;
 }
 
-export function dayEntries(m: Model, date: string): DayEntries {
+/** An item as its open card has it (ItemCard): the day shows it in its new place before it is saved. item is null when
+ *  the card takes its date away. */
+export interface Preview {
+  key: string;
+  item: Item | null;
+}
+
+/** preview: an item being edited, drawn as the card has it instead of as it is saved. */
+export function dayEntries(m: Model, date: string, preview?: Preview | null): DayEntries {
   const allDay: Item[] = [];
   const blocks: Span[] = [];
-  for (const i of itemsOn(m, date)) {
-    if (i.status === 'cancelled') continue;
+  const p = preview?.item?.date && preview.item.status !== 'cancelled' ? preview.item : null;
+  const isIt = (i: Item) => !!preview && itemKey(i) === preview.key;
+  const yesterday = addDays(date, -1);
+  /** The item starts on this date: a chip for its first day, or a block. */
+  const first = (i: Item) => {
     if (!i.start) {
       allDay.push(i);
-      continue;
+      return;
     }
     const s = toMin(i.start);
     const crosses = crossesMidnight(i);
     const e = !i.end ? s : crosses ? 1440 : toMin(i.end);
     blocks.push({ item: i, start: s, end: e, fromPrev: false, toNext: crosses && i.end !== '00:00' });
+  };
+  const hasTail = (i: Item) => crossesMidnight(i) && i.end !== '00:00';
+  const tail = (i: Item) => blocks.push({ item: i, start: 0, end: toMin(i.end), fromPrev: true, toNext: false });
+  // The edited item keeps its place among the others while it stays on its day.
+  let placed = false;
+  let placedTail = false;
+  for (const i of itemsOn(m, date)) {
+    if (isIt(i)) {
+      if (p?.date === date) first(p);
+      placed = true;
+      continue;
+    }
+    if (i.status !== 'cancelled') first(i);
   }
   // The tail of yesterday's blocks that end after midnight.
-  for (const i of itemsOn(m, addDays(date, -1))) {
-    if (i.status === 'cancelled' || !crossesMidnight(i) || i.end === '00:00') continue;
-    blocks.push({ item: i, start: 0, end: toMin(i.end), fromPrev: true, toNext: false });
+  for (const i of itemsOn(m, yesterday)) {
+    if (isIt(i)) {
+      if (p?.date === yesterday && hasTail(p)) tail(p);
+      placedTail = true;
+      continue;
+    }
+    if (i.status !== 'cancelled' && hasTail(i)) tail(i);
   }
   for (const i of m.spanning) {
     const d = daysBetween(i.date, date);
-    if (d > 0 && d < i.days && i.status !== 'cancelled') allDay.push(i);
+    if (d > 0 && d < i.days && i.status !== 'cancelled' && !isIt(i)) allDay.push(i);
+  }
+  if (p) {
+    if (!placed && p.date === date) first(p);
+    if (!placedTail && p.date === yesterday && hasTail(p)) tail(p);
+    const d = daysBetween(p.date, date);
+    if (!p.start && d > 0 && d < p.days) allDay.push(p);
   }
   return { allDay, blocks };
 }

@@ -3,40 +3,42 @@
   // new item: the block stands in the day at once (ui.ghost, drawn by Timeline) and the title gets the keyboard.
   // A meeting of the work calendar is only shown.
   //
-  // Changes are saved when the card closes: a click outside, Escape, or Enter in the title. A changed occurrence of a
-  // series asks first, in the card's footer, whether the change is for it only or for the following ones too. A new
-  // item without a title is not saved.
+  // What the card changes shows in the day at once (ui.preview); it is saved when the card closes: a click outside,
+  // Escape, Enter in the title, or leaving the app. There is no button to confirm. A changed occurrence of a series
+  // asks first, in the card's footer, whether the change is for it only or for the following ones too. A new item
+  // without a title is not saved.
   //
-  // The header shows when the item is; a tap opens the panel with the date, time, repeat and deadline. The category is
-  // picked from a list with a search, tags from theirs (the tag button, or a tap on a tag), the rest is behind the dots. On a computer the panels open over the card, next to
-  // what opened them; on the phone in the card's place. A click outside the card on another block opens that one; on
-  // free time it only closes the card.
+  // The header shows when the item is; a tap opens the panel with the date, time, repeat and deadline (WhenPanel). The
+  // category is picked from its folders (CategoryList), tags from theirs (the tag button, or a tap on a tag), the rest
+  // is behind the dots. On a computer the panels open over the card, next to what opened them, and a click elsewhere on
+  // the card closes them; on the phone they open in the card's place. A click outside the card on another block opens
+  // that one; on free time it only closes the card, also with a panel open.
 
   import { onDestroy, onMount, tick } from 'svelte';
   import {
     addToList,
-    blockMinutes,
     createFromDraft,
     draftOf,
     duplicateItem,
     endSeries,
     needsScope,
+    previewOf,
     saveDraft,
     setStatus,
     type Draft,
     type Slot,
   } from '../lib/actions';
-  import { NEW_MIN } from '../lib/day';
   import { focusField } from '../lib/keyboard';
   import { askDelete } from '../lib/menu';
   import { parentCandidates } from '../lib/lists';
-  import { categoryName, colorOf, INBOX, WORK_CALENDAR, type Item } from '../lib/model';
-  import { describeRule, type Freq, type Rule } from '../lib/rrule';
+  import { categoryName, colorOf, INBOX, itemKey, type Item } from '../lib/model';
   import { app } from '../lib/store.svelte';
-  import { addDays, deviceTz, fmtDuration, fmtRelDay, fmtShort, fromMin, toMin, weekday, WEEKDAYS } from '../lib/time';
+  import { addDays, deviceTz, fmtRelDay, fmtShort } from '../lib/time';
   import { ui, type Rect } from '../lib/ui.svelte';
+  import CategoryList from './CategoryList.svelte';
   import Icon from './Icon.svelte';
   import TagPicker from './TagPicker.svelte';
+  import WhenPanel from './WhenPanel.svelte';
 
   let {
     item,
@@ -75,8 +77,6 @@
   let addingSub = $state(false);
   let sub = $state('');
   let query = $state('');
-  /** The repeat is set by its interval and weekdays, not by a ready choice. */
-  let customRule = $state(false);
 
   let card = $state<HTMLElement>();
   let titleEl = $state<HTMLInputElement>();
@@ -97,13 +97,7 @@
     const all = parentCandidates(m, base, app.today);
     return (q ? all.filter((x) => x.title.toLowerCase().includes(q)) : all).slice(0, 40);
   });
-  const cats = $derived(m.categories.filter((c) => c.id !== WORK_CALENDAR && (!c.archived || c.id === d.category)));
-  const found = $derived.by(() => {
-    const q = query.trim().toLowerCase();
-    return q ? cats.filter((c) => c.name.toLowerCase().includes(q)) : cats;
-  });
   const cat = $derived(m.categories.find((c) => c.id === d.category));
-  const duration = $derived(!d.allDay && d.start && d.end ? blockMinutes(d.start, d.end) : 0);
   /** «Сегодня, 13:30–14:30», «пт, 25 декабря – 27 дек.», «Без даты». */
   const when = $derived.by(() => {
     if (!d.date) return 'Без даты';
@@ -111,37 +105,17 @@
     if (d.allDay) return d.days > 1 ? `${day} – ${fmtShort(addDays(d.date, d.days - 1))}` : day;
     return d.start === d.end ? `${day}, ${d.start}` : `${day}, ${d.start}–${d.end}`;
   });
-  /** The first date of the repeat: the series' own for its occurrence. */
-  const ruleFrom = $derived(base.occurrence && series ? series.from : d.date || app.today);
-
-  // Ready repeats, by the item's date: «Каждую неделю (пн)», «Каждый месяц (21-го)».
-  const presets = $derived.by(() => {
-    const from = d.date || app.today;
-    const wd = weekday(from);
-    const list: { key: string; label: string; rule: Rule | null }[] = [
-      { key: 'none', label: 'Не повторяется', rule: null },
-      { key: 'day', label: 'Каждый день', rule: { freq: 'DAILY', interval: 1, byday: [] } },
-      { key: 'week', label: `Каждую неделю (${WEEKDAYS[wd]})`, rule: { freq: 'WEEKLY', interval: 1, byday: [wd] } },
-      { key: 'workdays', label: 'По будням (пн–пт)', rule: { freq: 'WEEKLY', interval: 1, byday: [0, 1, 2, 3, 4] } },
-      { key: 'month', label: `Каждый месяц (${Number(from.slice(8))}-го)`, rule: { freq: 'MONTHLY', interval: 1, byday: [] } },
-      { key: 'year', label: `Каждый год (${fmtShort(from)})`, rule: { freq: 'YEARLY', interval: 1, byday: [] } },
-    ];
-    // A series stays a series: it ends with «Закончить повтор здесь».
-    return series ? list.slice(1) : list;
-  });
-  const sameRule = (a: Rule | null, b: Rule | null): boolean => {
-    if (!a || !b) return a === b;
-    const days = (r: Rule) => (r.freq === 'WEEKLY' && !r.byday.length ? [weekday(ruleFrom)] : r.byday).join();
-    return a.freq === b.freq && a.interval === b.interval && days(a) === days(b);
-  };
-  const presetKey = $derived(customRule ? 'custom' : (presets.find((p) => sameRule(p.rule, d.rule))?.key ?? 'custom'));
-
   // The new block in the day, or its chip in the all-day row, with the title as it is typed.
   $effect(() => {
     ui.ghost = isNew && d.date ? { date: d.date, start: d.start, end: d.end, allDay: d.allDay, days: d.days, title: d.title, category: d.category } : null;
   });
+  // An item being edited stands in the day as the card has it: a new time, date, title or category shows at once.
+  $effect(() => {
+    if (!isNew && !work) ui.preview = { key: itemKey(base), item: previewOf(base, d) };
+  });
   onDestroy(() => {
     if (isNew) ui.ghost = null;
+    else ui.preview = null;
   });
 
   function anchorRect(): Rect | null {
@@ -229,66 +203,6 @@
     query = '';
     panel = p;
   }
-
-  // Date and time.
-  function setDate(v: string) {
-    if (!v) {
-      d.date = '';
-      d.rule = null;
-      return;
-    }
-    if (!d.date) d.allDay = true;
-    d.date = v;
-  }
-
-  function setAllDay(v: boolean) {
-    d.allDay = v;
-    if (!v && !d.start) {
-      d.start = '09:00';
-      d.end = fromMin(9 * 60 + NEW_MIN);
-    }
-  }
-
-  /** A new start keeps the length of the block. */
-  function setStart(v: string) {
-    if (!v) return;
-    const len = d.start && d.end ? blockMinutes(d.start, d.end) : NEW_MIN;
-    d.start = v;
-    d.end = fromMin((toMin(v) + len) % 1440);
-  }
-
-  // Repeat.
-  function setPreset(key: string) {
-    if (key === 'custom') {
-      customRule = true;
-      if (!d.rule) d.rule = { freq: 'WEEKLY', interval: 1, byday: [weekday(d.date || app.today)] };
-      return;
-    }
-    customRule = false;
-    const p = presets.find((x) => x.key === key);
-    d.rule = p?.rule ? structuredClone(p.rule) : null;
-    if (!d.rule) d.until = '';
-  }
-
-  function setFreq(f: Freq) {
-    if (!d.rule) return;
-    d.rule = { freq: f, interval: d.rule.interval, byday: f === 'WEEKLY' ? (d.rule.byday.length ? d.rule.byday : [weekday(ruleFrom)]) : [] };
-  }
-
-  function toggleDay(i: number) {
-    if (!d.rule) return;
-    const days = d.rule.byday.length ? d.rule.byday : [weekday(ruleFrom)];
-    const has = days.includes(i);
-    if (has && days.length === 1) return;
-    d.rule.byday = has ? days.filter((x) => x !== i) : [...days, i].sort((a, b) => a - b);
-  }
-
-  const units: { f: Freq; label: string }[] = [
-    { f: 'DAILY', label: 'дн.' },
-    { f: 'WEEKLY', label: 'нед.' },
-    { f: 'MONTHLY', label: 'мес.' },
-    { f: 'YEARLY', label: 'г.' },
-  ];
 
   function pick(id: string) {
     d.category = id;
@@ -406,25 +320,30 @@
     };
     // On a computer a click outside closes the card and goes on: a click on another block opens it.
     // A click on free time only closes the card; one while the card asks about the series doesn't go anywhere.
+    // A click on the card outside its panel closes the panel; a click outside both closes the card too.
     const down = (e: PointerEvent) => {
       if (!ui.wide || closed) return;
       const t = e.target as HTMLElement;
-      if (card?.contains(t) || popEl?.contains(t) || t.closest('[aria-modal="true"]')) return;
-      if (panel) {
-        panel = null;
-        if (card?.contains(trigger)) return;
+      if (popEl?.contains(t) || t.closest('[aria-modal="true"]')) return;
+      if (card?.contains(t)) {
+        if (panel && !trigger?.contains(t)) panel = null;
+        return;
       }
       if (!finish() || t.classList.contains('col') || (t.closest('[data-allday]') && !t.closest('.chip'))) {
         e.preventDefault();
         e.stopPropagation();
       }
     };
+    // Leaving the app saves the card and closes it: nothing is lost if the app is closed with the card open.
+    const away = () => document.visibilityState === 'hidden' && !asking && finish();
     const follow = () => isNew && place();
     window.addEventListener('keydown', key);
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', follow, true);
+    document.addEventListener('visibilitychange', away);
     return () => {
+      document.removeEventListener('visibilitychange', away);
       ro.disconnect();
       window.removeEventListener('keydown', key);
       window.removeEventListener('pointerdown', down, true);
@@ -436,113 +355,8 @@
   const ANSWERS = { accepted: 'Да', maybe: 'Возможно', invited: 'Без ответа' };
 </script>
 
-{#snippet timePanel()}
-  <div class="rows">
-    <div class="r">
-      <span class="k">Дата</span>
-      {#if d.date}
-        <input type="date" value={d.date} onchange={(e) => e.currentTarget.value && setDate(e.currentTarget.value)} />
-        {#if !series}<button class="x" aria-label="Без даты" title="Без даты" onclick={() => setDate('')}><Icon name="x" size={14} /></button>{/if}
-      {:else}
-        <button class="link" onclick={() => setDate(app.today)}>Добавить</button>
-      {/if}
-    </div>
-    {#if d.date}
-      <label class="r">
-        <span class="k">Весь день</span>
-        <input type="checkbox" class="toggle" checked={d.allDay} onchange={(e) => setAllDay(e.currentTarget.checked)} />
-      </label>
-      {#if d.allDay}
-        <div class="r">
-          <span class="k">Дней</span>
-          <div class="stepper">
-            <button onclick={() => (d.days = Math.max(1, d.days - 1))} aria-label="Меньше">−</button>
-            <span class="num">{d.days}</span>
-            <button onclick={() => (d.days = d.days + 1)} aria-label="Больше">+</button>
-          </div>
-        </div>
-      {:else}
-        <div class="r">
-          <span class="k">Время</span>
-          <input type="time" value={d.start} onchange={(e) => setStart(e.currentTarget.value)} aria-label="Начало" />
-          <span class="dash">–</span>
-          <input type="time" bind:value={d.end} aria-label="Конец" />
-        </div>
-        {#if duration}<div class="sub">{fmtDuration(duration)}{#if d.end < d.start}, до следующего дня{/if}</div>{/if}
-        <div class="r">
-          <span class="k">Встреча в</span>
-          <input type="time" bind:value={d.at} />
-          {#if d.at}<button class="x" aria-label="Без времени встречи" onclick={() => (d.at = '')}><Icon name="x" size={14} /></button>{/if}
-        </div>
-      {/if}
-      <div class="r">
-        <span class="k">Повтор</span>
-        <select value={presetKey} onchange={(e) => setPreset(e.currentTarget.value)}>
-          {#each presets as p (p.key)}<option value={p.key}>{p.label}</option>{/each}
-          <option value="custom">Другой…</option>
-        </select>
-      </div>
-      {#if d.rule && presetKey === 'custom'}
-        <div class="r">
-          <span class="k">Каждые</span>
-          <div class="stepper">
-            <button onclick={() => d.rule && (d.rule.interval = Math.max(1, d.rule.interval - 1))} aria-label="Реже">−</button>
-            <span class="num">{d.rule.interval}</span>
-            <button onclick={() => d.rule && (d.rule.interval = d.rule.interval + 1)} aria-label="Чаще">+</button>
-          </div>
-          <select value={d.rule.freq} onchange={(e) => setFreq(e.currentTarget.value as Freq)} aria-label="Единица">
-            {#each units as u (u.f)}<option value={u.f}>{u.label}</option>{/each}
-          </select>
-        </div>
-        {#if d.rule.freq === 'WEEKLY'}
-          <div class="days">
-            {#each WEEKDAYS as w, i (w)}
-              <button class="wd" class:on={(d.rule.byday.length ? d.rule.byday : [weekday(ruleFrom)]).includes(i)} onclick={() => toggleDay(i)}>{w}</button>
-            {/each}
-          </div>
-        {/if}
-      {/if}
-      {#if d.rule}
-        <div class="r">
-          <span class="k">Конец</span>
-          <select value={d.until ? 'date' : 'never'} onchange={(e) => (d.until = e.currentTarget.value === 'date' ? addDays(d.date || app.today, 30) : '')}>
-            <option value="never">Без конца</option>
-            <option value="date">В дату</option>
-          </select>
-          {#if d.until}<input type="date" bind:value={d.until} aria-label="Последний день повтора" />{/if}
-        </div>
-        {#if presetKey === 'custom'}<div class="sub">{describeRule(d.rule, ruleFrom)}</div>{/if}
-      {/if}
-    {/if}
-    <div class="r">
-      <span class="k">Срок</span>
-      {#if d.deadline}
-        <input type="date" bind:value={d.deadline} />
-        <button class="x" aria-label="Без срока" onclick={() => (d.deadline = '')}><Icon name="x" size={14} /></button>
-      {:else}
-        <button class="link" onclick={() => (d.deadline = d.date || app.today)}>Добавить</button>
-      {/if}
-    </div>
-    <button class="btn primary done" onclick={() => (panel = null)}>Готово</button>
-  </div>
-{/snippet}
-
 {#snippet categoryPanel()}
-  <input
-    class="search"
-    placeholder="Найти категорию"
-    bind:value={query}
-    use:focusWide
-    onkeydown={(e) => e.key === 'Enter' && found[0] && pick(found[0].id)} />
-  <div class="opts">
-    {#each found as c (c.id)}
-      <button class="opt" onclick={() => pick(c.id)}>
-        <span class="dot" style:--c={c.color}></span>
-        <span class="name">{c.name}</span>
-        {#if d.category === c.id}<Icon name="check" size={16} stroke={2.6} />{/if}
-      </button>
-    {/each}
-  </div>
+  <CategoryList selected={d.category} onpick={(id: string) => pick(id)} />
 {/snippet}
 
 {#snippet morePanel()}
@@ -576,7 +390,7 @@
 {/snippet}
 
 {#snippet panelBody()}
-  {#if panel === 'time'}{@render timePanel()}{:else if panel === 'category'}{@render categoryPanel()}{:else if panel === 'tags'}<TagPicker selected={d.tags} onchange={(t) => (d.tags = t)} />{:else if panel === 'more'}{@render morePanel()}{:else if panel === 'parent'}{@render parentPanel()}{/if}
+  {#if panel === 'time'}<WhenPanel bind:d {base} {series} />{:else if panel === 'category'}{@render categoryPanel()}{:else if panel === 'tags'}<TagPicker selected={d.tags} onchange={(t) => (d.tags = t)} />{:else if panel === 'more'}{@render morePanel()}{:else if panel === 'parent'}{@render parentPanel()}{/if}
 {/snippet}
 
 {#if !ui.wide}<div class="overlay" role="presentation" onpointerdown={() => finish()}></div>{/if}
@@ -1043,10 +857,10 @@
     animation: pop 0.12s ease-out;
   }
   .pop.time {
-    width: 340px;
+    width: 300px;
   }
   .pop.category {
-    width: 260px;
+    width: 280px;
   }
   .pop.more {
     width: 230px;
@@ -1116,45 +930,6 @@
     font-size: 15px;
     font-weight: 600;
   }
-  .rows {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .r {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-height: 40px;
-    padding: 0 4px;
-  }
-  .k {
-    flex: 1 0 auto;
-    font-size: 14.5px;
-  }
-  .r input[type='date'],
-  .r input[type='time'],
-  .r select {
-    min-width: 0;
-    height: 32px;
-    padding: 0 8px;
-    border-radius: 8px;
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
-    color: var(--text);
-    font: inherit;
-    font-size: 14px;
-  }
-  .dash {
-    color: var(--text-3);
-  }
-  .sub {
-    padding: 0 4px 4px;
-    margin-top: -4px;
-    text-align: right;
-    color: var(--text-2);
-    font-size: 12.5px;
-  }
   .x {
     flex: none;
     width: 26px;
@@ -1166,78 +941,6 @@
   }
   .x:hover {
     background: var(--surface-2);
-  }
-  .link {
-    color: var(--accent);
-    font-size: 14.5px;
-    font-weight: 600;
-  }
-  .toggle {
-    appearance: none;
-    flex: none;
-    position: relative;
-    width: 38px;
-    height: 22px;
-    border-radius: 11px;
-    background: var(--surface-3);
-    transition: background 0.15s;
-    cursor: pointer;
-  }
-  .toggle::after {
-    content: '';
-    position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: #fff;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-    transition: transform 0.15s;
-  }
-  .toggle:checked {
-    background: var(--accent);
-  }
-  .toggle:checked::after {
-    transform: translateX(16px);
-  }
-  .stepper {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-  }
-  .stepper button {
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: var(--surface-2);
-    font-size: 17px;
-  }
-  .stepper .num {
-    min-width: 24px;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-  }
-  .days {
-    display: flex;
-    gap: 3px;
-    padding: 2px 4px 6px;
-  }
-  .wd {
-    flex: 1;
-    height: 30px;
-    border-radius: 7px;
-    background: var(--surface-2);
-    font-size: 13px;
-  }
-  .wd.on {
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .done {
-    margin-top: 6px;
-    height: 36px;
-    font-size: 15px;
   }
   .search {
     width: 100%;

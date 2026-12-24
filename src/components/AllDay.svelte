@@ -16,7 +16,7 @@
 
   let { date, create = false }: { date: string; create?: boolean } = $props();
 
-  const items = $derived(dayEntries(app.model, date).allDay);
+  const items = $derived(dayEntries(app.model, date, ui.preview).allDay);
   const over = $derived(drag.preview?.allDay && drag.preview.date === date);
   // The new all-day item while its card is open, on each of its days.
   const ghost = $derived.by(() => {

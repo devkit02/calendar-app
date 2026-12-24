@@ -193,7 +193,7 @@
     <div class="track top" class:sliding style:transform="translateX(calc(-100% + {dayDx}px))">
       {#each days as d (d)}
         <div class="pane" bind:clientHeight={allDayH[d]}>
-          {#if dayEntries(app.model, d).allDay.length}
+          {#if dayEntries(app.model, d, ui.preview).allDay.length}
             <div class="allday"><AllDay date={d} /></div>
           {/if}
         </div>

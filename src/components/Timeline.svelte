@@ -21,7 +21,7 @@
   let { dates, ppm, scroller }: { dates: string[]; ppm: number; scroller?: HTMLElement | null } = $props();
 
   const scale = $derived(currentScale(ppm));
-  const days = $derived(dates.map((date) => ({ date, blocks: layout(dayEntries(app.model, date).blocks, HEADER_PX / ppm) })));
+  const days = $derived(dates.map((date) => ({ date, blocks: layout(dayEntries(app.model, date, ui.preview).blocks, HEADER_PX / ppm) })));
   const nowDate = $derived(localDate(new Date(app.now)));
   const nowMin = $derived.by(() => {
     const d = new Date(app.now);

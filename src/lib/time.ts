@@ -57,6 +57,22 @@ export function isTime(s: string): boolean {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 }
 
+/** A time as it is typed: «9» → 09:00, «930» → 09:30, «21.15», «21 15», «9:3» → 09:30. Null when it is no time. */
+export function parseTime(s: string): string | null {
+  const t = s.trim().replace(/[.,\-\s]+/g, ':');
+  let h: number;
+  let m: number;
+  const parts = t.match(/^(\d{1,2}):(\d{1,2})$/);
+  if (parts) {
+    h = Number(parts[1]);
+    m = Number(parts[2].length === 1 ? parts[2] + '0' : parts[2]);
+  } else if (/^\d{1,4}$/.test(t)) {
+    h = Number(t.length <= 2 ? t : t.slice(0, t.length - 2));
+    m = t.length <= 2 ? 0 : Number(t.slice(-2));
+  } else return null;
+  return h < 24 && m < 60 ? `${pad2(h)}:${pad2(m)}` : null;
+}
+
 export function deviceTz(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Bratislava';
 }

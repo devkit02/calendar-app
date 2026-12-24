@@ -3,7 +3,8 @@
   // repeat that hasn't begun shows the repeat sign instead. A tap opens the block; dragging moves it, dragging its top or
   // bottom edge stretches it; a right click opens its menu. A meeting of the work calendar has no circle and fades by
   // itself once it is over. Where blocks overlap, the place comes from layout in day.ts. Text that doesn't fit is cut
-  // off without an ellipsis: the dots would take the room of letters.
+  // off without an ellipsis: the dots would take the room of letters. The exact moment inside the block (at: the
+  // doctor at 10:00 in a block with the road there) is a line across it at that time, with the time at its right end.
 
   import { blockMinutes, hasEnded, isDetached, setStatus, upcomingRepeat } from '../lib/actions';
   import { HEADER_PX, MIN_SPAN, type Block } from '../lib/day';
@@ -69,6 +70,13 @@
   );
   const onTop = $derived(block.depth > 0 || block.slot > 0);
   const time = $derived(item.start === item.end ? item.start : `${item.start}–${item.end}`);
+  /** Where the line of the exact moment crosses this piece of the block, px from its top; null when it isn't in it. */
+  const atY = $derived.by(() => {
+    if (!item.at || tiny) return null;
+    const a = toMin(item.at);
+    const at = [a, a + 1440, a - 1440].find((c) => c > block.start && c < block.end);
+    return at === undefined ? null : scale.y(at) - top;
+  });
   const dragged = $derived(!!drag.active?.item && itemKey(drag.active.item) === itemKey(item));
 
   function down(e: PointerEvent) {
@@ -158,7 +166,10 @@
       {#if compact}<span class="time">{time}</span>{/if}
     </div>
   </div>
-  {#if !compact && showTime}<span class="time">{time}{#if item.at} · встреча {item.at}{/if}</span>{/if}
+  {#if !compact && showTime}<span class="time">{time}</span>{/if}
+  {#if atY !== null}
+    <span class="at" style:top="{atY}px" title="Точно в {item.at}">{#if !compact}<span class="at-time">{item.at}</span>{/if}</span>
+  {/if}
 </div>
 
 <style>
@@ -243,6 +254,44 @@
   }
   :global(html.dragging) .block {
     pointer-events: none;
+  }
+  /* The line of the exact moment: under the text, in the block's colour, from the coloured edge across. */
+  .at {
+    position: absolute;
+    left: -3px;
+    right: 0;
+    height: 0;
+    border-top: 2px solid var(--c);
+    pointer-events: none;
+  }
+  .at::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: -4.5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--c);
+  }
+  .at-time {
+    position: absolute;
+    z-index: 2;
+    right: 3px;
+    bottom: 2px;
+    padding: 0 3px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--c) 32%, var(--surface));
+    color: color-mix(in srgb, var(--c) 55%, var(--text));
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+  }
+  .head,
+  .block > .time {
+    position: relative;
+    z-index: 1;
   }
   .head {
     flex: 1;

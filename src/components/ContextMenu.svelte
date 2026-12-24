@@ -5,11 +5,12 @@
   import { onMount } from 'svelte';
   import { duplicateItem, moveItem } from '../lib/actions';
   import { askCategory, askDelete, askTags } from '../lib/menu';
-  import { WORK_CALENDAR, type Item } from '../lib/model';
+  import type { Item } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { addDays } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
+  import CategoryList from './CategoryList.svelte';
   import TagPicker from './TagPicker.svelte';
 
   let { item, x, y }: { item: Item; x: number; y: number } = $props();
@@ -21,7 +22,6 @@
   let left = $state(0);
   let top = $state(0);
 
-  const cats = $derived(app.model.categories.filter((c) => !c.archived && c.id !== WORK_CALENDAR));
 
   // Inside the window: the menu opens to the left or upwards when there is no room.
   $effect(() => {
@@ -94,12 +94,10 @@
   </button>
   {#if showCats}
     <div class="cats">
-      {#each cats as c (c.id)}
-        <button class="row cat" class:on={c.id === item.category} onclick={(e) => c.id !== item.category && run(() => askCategory(item, c.id, { x: e.clientX, y: e.clientY }))}>
-          <span class="dot" style:background={c.color}></span>{c.name}
-          {#if c.id === item.category}<Icon name="check" size={15} stroke={2.6} />{/if}
-        </button>
-      {/each}
+      <CategoryList
+        selected={item.category}
+        search={false}
+        onpick={(id, e) => id !== item.category && run(() => askCategory(item, id, 'clientX' in e ? { x: e.clientX, y: e.clientY } : { x: left + 20, y: top + 20 }))} />
     </div>
   {/if}
   <button class="row" onclick={() => ((showTags = !showTags), (showCats = false))} aria-expanded={showTags}>
@@ -185,7 +183,7 @@
     transform: rotate(90deg);
   }
   .cats {
-    padding-left: 8px;
+    padding: 0 2px 4px 8px;
   }
   .tags {
     padding: 2px 4px 4px 8px;
@@ -193,22 +191,6 @@
   .tag-count {
     color: var(--text-3);
     font-size: 12.5px;
-  }
-  .cat {
-    padding: 6px 10px;
-  }
-  .cat.on {
-    font-weight: 650;
-  }
-  .cat :global(svg) {
-    margin-left: auto;
-    color: var(--accent);
-  }
-  .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex: none;
   }
   .sep {
     height: 1px;
