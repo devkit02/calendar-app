@@ -2,8 +2,10 @@
 // The snapshot and the queue live in IndexedDB, settings and the token in localStorage. All only on this device.
 //
 // Actions are sent in batches: one commit for everything done in a row, once there have been QUIET_MS
-// without new actions, when the app goes to the background, or on the sync button. Marking a day's blocks
-// one by one makes one commit, not ten.
+// without new actions, but no later than MAX_WAIT_MS after the first of them; at once when the app goes to the
+// background, or on the sync button. Marking a day's blocks one by one makes one commit, not ten. A deletion
+// waits while its «Вернуть» is on screen (hold): taking it back then is only dropping it from the queue.
+// The queue is kept on the device: what didn't go out before the app was closed goes on its next start.
 
 import { openDB } from 'idb';
 import * as gh from './github';
@@ -29,7 +31,9 @@ export interface Snapshot {
 /** Goes up when the app starts reading new data files (isDataPath): then the copy is downloaded again. */
 const DATA_FILES = 2;
 /** How long after the last action the batch is sent. */
-const QUIET_MS = 20_000;
+const QUIET_MS = 2_000;
+/** Actions coming one after another without a pause still go out this long after the first of them. */
+const MAX_WAIT_MS = 10_000;
 /** How often an open app checks the repository for changes made elsewhere. */
 const POLL_MS = 60_000;
 
@@ -113,6 +117,8 @@ class AppState {
   private again = false;
   private lastAttempt = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Until when the batch waits: a deletion that can still be taken back. */
+  private holdUntil = 0;
 
   async init(): Promise<void> {
     const [snap, outbox] = await Promise.all([idbGet<Snapshot>('snapshot'), idbGet<Op[]>('outbox')]);
@@ -122,6 +128,13 @@ class AppState {
     // The installed app's storage must not be evicted by the browser.
     navigator.storage?.persist?.().catch(() => {});
     window.addEventListener('online', () => this.sync());
+    // Closing the tab on a computer with edits not yet sent: the browser asks first, and they are sent meanwhile.
+    // Phones don't ask; what is left goes on the next start.
+    window.addEventListener('beforeunload', (e) => {
+      if (!this.outbox.length) return;
+      this.sync();
+      e.preventDefault();
+    });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
         // Leaving the app: send what is waiting now, the app may not come back soon.
@@ -157,9 +170,24 @@ class AppState {
     const opId = crypto.randomUUID();
     this.outbox = [...this.outbox, { ...plain, opId, createdAt: Date.now() }];
     void idbSet('outbox', this.outbox);
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.sync(), QUIET_MS);
+    this.schedule();
     return opId;
+  }
+
+  /** The batch waits a little longer: while «Вернуть» of a deletion is on screen. */
+  hold(ms: number): void {
+    this.holdUntil = Math.max(this.holdUntil, Date.now() + ms);
+    this.schedule();
+  }
+
+  /** When the waiting batch goes out. */
+  private schedule(): void {
+    clearTimeout(this.timer);
+    if (!this.outbox.length) return;
+    const now = Date.now();
+    const oldest = Math.min(...this.outbox.map((o) => o.createdAt));
+    const at = Math.max(Math.min(now + QUIET_MS, oldest + MAX_WAIT_MS), this.holdUntil);
+    this.timer = setTimeout(() => this.sync(), Math.max(0, at - now));
   }
 
   /** Drop an unsent action without sending it. False when it is no longer waiting: sent or being sent. */
@@ -167,6 +195,8 @@ class AppState {
     if (this.syncing || !this.outbox.some((o) => o.opId === opId)) return false;
     this.outbox = this.outbox.filter((o) => o.opId !== opId);
     void idbSet('outbox', this.outbox);
+    this.holdUntil = 0;
+    this.schedule();
     return true;
   }
 

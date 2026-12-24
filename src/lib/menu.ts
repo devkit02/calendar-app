@@ -5,10 +5,12 @@
 import { deleteFollowing, deleteItem, draftOf, isDetached, moveItem, saveDraft, type Slot } from './actions';
 import type { Item } from './model';
 import { app } from './store.svelte';
-import { ui, type Point } from './ui.svelte';
+import { ui, UNDO_MS, type Point } from './ui.svelte';
 
 function deleted(opId: string): void {
   if (!opId) return;
+  // The deletion waits to be sent while it can be taken back.
+  app.hold(UNDO_MS);
   ui.flash('Удалено', () => {
     if (!app.discard(opId)) ui.flash('Уже отправлено: верните запись вручную');
   });

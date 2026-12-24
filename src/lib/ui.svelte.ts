@@ -4,6 +4,9 @@ import type { Category, Item } from './model';
 import type { Slot } from './actions';
 import { primeKeyboard } from './keyboard';
 
+/** How long «Вернуть» stays on screen, ms. */
+export const UNDO_MS = 6000;
+
 /** A question with buttons over everything, e.g. which occurrences of a series to delete. */
 export interface Dialog {
   text: string;
@@ -110,7 +113,7 @@ class UI {
   flash(text: string, undo?: () => void): void {
     this.toast = { text, undo };
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => (this.toast = null), undo ? 6000 : 2600);
+    this.timer = setTimeout(() => (this.toast = null), undo ? UNDO_MS : 2600);
   }
 
   hideToast(): void {

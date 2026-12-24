@@ -8,8 +8,8 @@
   const pending = $derived(app.outbox.length);
   const offline = $derived(app.error?.kind === 'offline');
   const failed = $derived(!!app.error && !offline);
-  // Edits wait about 20 seconds to go in one commit; that is no news. The count shows when they are stuck: no network,
-  // an error, or still waiting after a minute.
+  // Edits go out a couple of seconds after the last one; that is no news. The count shows when they are stuck: no
+  // network, an error, or still waiting after a minute.
   const stuck = $derived(
     pending > 0 && (!!app.error || app.now - Math.min(...app.outbox.map((o) => o.createdAt)) > STUCK_MS),
   );

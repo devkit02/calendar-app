@@ -95,7 +95,7 @@
     <div class="kv"><span>Повторов</span><span class="muted num">{app.model.series.length}</span></div>
     <div class="kv"><span>Встреч рабочего календаря</span><span class="muted num">{app.model.work.length || 'не подключён'}</span></div>
   </div>
-  <p class="note muted">Правки уходят в репозиторий одним коммитом через 20 секунд после последней, при сворачивании приложения или по кнопке синхронизации.</p>
+  <p class="note muted">Правки уходят в репозиторий через пару секунд после последней, сразу при сворачивании приложения или по кнопке синхронизации. Что не успело уйти до закрытия, уйдёт при следующем запуске.</p>
 
   {#if app.outbox.length}
     <div class="section-title">Не отправлено · {app.outbox.length}</div>
