@@ -17,6 +17,10 @@
 
   const INDENT = 12;
 
+  /** Heights of a title line and of the time line, px: 13 and 11.5 px type at line-height 1.2. */
+  const TITLE_LINE = 15.6;
+  const TIME_LINE = 13.8;
+
   let { block, scale, ppm, scroller }: { block: Block; scale: Scale; ppm: number; scroller?: HTMLElement | null } = $props();
 
   const item = $derived(block.item);
@@ -33,6 +37,28 @@
   // A faded block stays opaque: blocks lie on top of each other.
   const tint = $derived(faded ? `color-mix(in srgb, ${color} 45%, var(--surface))` : color);
   const compact = $derived(height < HEADER_PX);
+  // A long title wraps onto as many lines as the block has room for, cut at a whole line. With the time line under
+  // it when both fit; otherwise the title takes the time line's place too: the time is where the block stands.
+  let titleEl = $state<HTMLElement>();
+  /** How many lines the whole title takes at the block's width. */
+  let needed = $state(1);
+  $effect(() => {
+    const el = titleEl;
+    void item.title;
+    if (!el || compact) return;
+    const measure = () => (needed = Math.max(1, Math.round(el.scrollHeight / TITLE_LINE)));
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    measure();
+    return () => ro.disconnect();
+  });
+  const room = $derived(height - 2 - 6);
+  const lines = $derived.by(() => {
+    if (compact || needed === 1) return 1;
+    if (needed * TITLE_LINE + TIME_LINE <= room) return needed;
+    return Math.max(1, Math.floor(room / TITLE_LINE));
+  });
+  const showTime = $derived(compact || lines === 1 || lines * TITLE_LINE + TIME_LINE <= room);
   // Nesting indents the block from the left; a step covers the column from its share to the right edge.
   const base = $derived(block.depth * INDENT);
   const left = $derived(`calc(${base}px + (100% - ${base}px) * ${block.slot / block.slots} + 1px)`);
@@ -111,6 +137,7 @@
   style:padding-right={clear}
   style:z-index={2 + block.depth * 10 + block.slot}
   style:--edge="{edgeOf(7, 6)}px"
+  style:--lines={lines}
   role="button"
   tabindex="0"
   onpointerdown={down}
@@ -127,11 +154,11 @@
       </button>
     {/if}
     <div class="line">
-      <span class="title">{item.title}</span>
+      <span class="title" bind:this={titleEl}>{item.title}</span>
       {#if compact}<span class="time">{time}</span>{/if}
     </div>
   </div>
-  {#if !compact}<span class="time">{time}{#if item.at} · встреча {item.at}{/if}</span>{/if}
+  {#if !compact && showTime}<span class="time">{time}{#if item.at} · встреча {item.at}{/if}</span>{/if}
 </div>
 
 <style>
@@ -243,15 +270,17 @@
     line-height: 14px;
     overflow: hidden;
   }
+  /* As many lines as fit (--lines), cut at a whole line with no «…»; a word longer than the block breaks. */
   .title {
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
     font-size: 13px;
     font-weight: 600;
+    line-height: 1.2;
+    max-height: calc(var(--lines, 1) * 1.2em);
     overflow: hidden;
-    text-overflow: clip;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .time {
     display: block;
@@ -264,6 +293,9 @@
   }
   .compact .title {
     font-size: 12px;
+    line-height: 14px;
+    max-height: none;
+    white-space: nowrap;
   }
   .compact .time {
     flex: none;
