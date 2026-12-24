@@ -144,7 +144,7 @@
     </div>
   </div>
 
-  <p class="foot muted">Календарь {version} · сборка {buildTime}</p>
+  <p class="foot muted">calendar-app {version} · сборка {buildTime}</p>
 </div>
 
 <style>

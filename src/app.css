@@ -34,6 +34,11 @@
   --tabbar: calc(var(--tabbar-h) + 22px + var(--safe-bottom));
   /* The icon panel on the left of a computer screen. */
   --rail: 60px;
+  /* The window's buttons over the top of the page in the installed app on a computer (window controls overlay):
+     how far they reach from the left edge (macOS) and from the right edge (Windows), and the title bar's height. */
+  --wco-left: 0px;
+  --wco-right: 0px;
+  --wco-h: 0px;
 
 
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -254,4 +259,22 @@ textarea {
   pointer-events: none;
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent);
+}
+
+/* The installed app on a computer without the window's title bar: the bars at the top of the screens move the window
+   and keep clear of its buttons. */
+@media (display-mode: window-controls-overlay) {
+  :root {
+    --wco-left: env(titlebar-area-x, 0px);
+    --wco-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+    --wco-h: env(titlebar-area-height, 0px);
+  }
+  .titlebar {
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+  .titlebar :is(button, a, input, select, textarea, [role='button']) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
 }

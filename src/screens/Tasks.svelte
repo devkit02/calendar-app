@@ -24,7 +24,7 @@
 {#if ui.wide}
   <div class="split">
     <aside class="side">
-      <div class="side-title">Задачи</div>
+      <div class="side-title titlebar">Задачи</div>
       <TaskNav current={list} />
     </aside>
     <section class="main">

@@ -10,7 +10,7 @@
   let { title, back, actions }: { title: string; back?: string; actions?: Snippet } = $props();
 </script>
 
-<header>
+<header class="titlebar">
   <div class="row">
     {#if back}
       <a
@@ -36,7 +36,7 @@
     position: sticky;
     top: 0;
     z-index: 10;
-    padding: calc(var(--head-top) + 10px) 16px 8px;
+    padding: calc(var(--head-top) + 10px) calc(16px + var(--wco-right)) 8px 16px;
     /* Opaque, without a backdrop blur: iOS takes this colour for the status bar. */
     background: var(--bg);
   }

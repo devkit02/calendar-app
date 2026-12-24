@@ -111,7 +111,7 @@
     {/snippet}
   </Header>
 {:else}
-  <div class="toolbar">
+  <div class="toolbar titlebar">
     <h1>{title}</h1>
     {#if hours}<span class="stats">Неделя {isoWeek(app.today)}: {fmtDuration(hours.week)} · 30 дней: {fmtDuration(hours.month)}</span>{/if}
     <div class="spacer"></div>
@@ -191,7 +191,7 @@
     display: flex;
     align-items: baseline;
     gap: 12px;
-    padding: 18px 24px 10px;
+    padding: 18px calc(24px + var(--wco-right)) 10px 24px;
   }
   h1 {
     margin: 0;

@@ -29,7 +29,8 @@
     flex-direction: column;
     align-items: center;
     gap: 6px;
-    padding: 12px 0;
+    /* Under the window's buttons when they are on the left (macOS). */
+    padding: calc(12px + min(var(--wco-left), var(--wco-h))) 0 12px;
     background: var(--surface-2);
     border-right: 1px solid var(--line);
   }

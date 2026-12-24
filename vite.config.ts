@@ -27,11 +27,13 @@ export default defineConfig({
       registerType: 'prompt',
       injectRegister: false,
       manifest: {
-        name: 'Календарь',
-        short_name: 'Календарь',
+        name: 'calendar-app',
+        short_name: 'calendar-app',
         description: 'Календарь и задачи',
         lang: 'ru',
         display: 'standalone',
+        // On a computer (Chrome, Edge) the app's own bar takes the place of the window's title bar.
+        display_override: ['window-controls-overlay'],
         start_url: '/calendar-app/',
         scope: '/calendar-app/',
         background_color: '#f2f2f7',

@@ -87,7 +87,7 @@
 </script>
 
 <div class="screen">
-  <div class="toolbar">
+  <div class="toolbar titlebar">
     <button class="title" class:on={picking} bind:this={titleBtn} onclick={() => (picking = !picking)} aria-label="Выбрать месяц" title="Выбрать месяц">
       <h1>{title}</h1>
       <span class="wk" title="Неделя {isoWeek(monday)}">W{isoWeek(monday)}</span>
@@ -145,7 +145,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 12px 16px;
+    padding: 12px calc(16px + var(--wco-right)) 12px max(16px, calc(var(--wco-left) - var(--rail) + 8px));
     border-bottom: 1px solid var(--line);
   }
   .title {
