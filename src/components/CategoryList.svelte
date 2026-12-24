@@ -1,10 +1,11 @@
 <script lang="ts">
-  // Categories to pick one from, as on the Tasks screen: those without a group first, then the groups as folders.
+  // Categories to pick one from, as on the Tasks screen: in the order of the list there, the groups as folders. A folder
+  // and a category without a group stand at one level, the categories of a folder one step further in.
   // The folder of the picked category is open, the others are folded; a tap on a folder opens or folds it. With a search,
   // every match is shown with its folder open, and Enter picks the first one.
 
   import { SvelteSet } from 'svelte/reactivity';
-  import { WORK_CALENDAR, type Category } from '../lib/model';
+  import { categoryTree, WORK_CALENDAR, type Category } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
@@ -17,20 +18,22 @@
   // svelte-ignore state_referenced_locally
   const open = new SvelteSet<string>([m.catById.get(selected)?.group ?? '']);
 
-  const groups = $derived.by(() => {
+  const entries = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    const out: { name: string; cats: Category[] }[] = [];
-    for (const c of m.categories) {
-      if (c.id === WORK_CALENDAR || (c.archived && c.id !== selected)) continue;
-      if (q && !c.name.toLowerCase().includes(q) && !c.group.toLowerCase().includes(q)) continue;
-      const g = out.find((x) => x.name === c.group);
-      if (g) g.cats.push(c);
-      else out.push({ name: c.group, cats: [c] });
-    }
-    return out.sort((a, b) => (a.name ? 1 : 0) - (b.name ? 1 : 0));
+    return categoryTree(
+      m.categories.filter(
+        (c) =>
+          c.id !== WORK_CALENDAR &&
+          (!c.archived || c.id === selected) &&
+          (!q || c.name.toLowerCase().includes(q) || c.group.toLowerCase().includes(q)),
+      ),
+    );
   });
-  const first = $derived(groups[0]?.cats[0]);
-  const isOpen = (g: string) => !g || !!query.trim() || open.has(g);
+  const first = $derived.by(() => {
+    const e = entries[0];
+    return e && ('cat' in e ? e.cat : e.cats[0]);
+  });
+  const isOpen = (g: string) => !!query.trim() || open.has(g);
 
   function flip(g: string) {
     if (open.has(g)) open.delete(g);
@@ -50,26 +53,29 @@
     use:focusWide
     onkeydown={(e) => e.key === 'Enter' && first && onpick(first.id, e)} />
 {/if}
+{#snippet catRow(c: Category, nested: boolean)}
+  <button class="row" class:nested class:on={c.id === selected} onclick={(e) => onpick(c.id, e)}>
+    <span class="ico"><span class="dot" style:--c={c.color}></span></span>
+    <span class="name" class:muted={c.archived}>{c.name}</span>
+    {#if c.id === selected}<Icon name="check" size={15} stroke={2.6} />{/if}
+  </button>
+{/snippet}
+
 <div class="list">
-  {#each groups as g (g.name)}
-    {#if g.name}
-      <button class="row folder" onclick={() => flip(g.name)} aria-expanded={isOpen(g.name)}>
-        <span class="chev" class:open={isOpen(g.name)}><Icon name="right" size={12} stroke={2.6} /></span>
-        <Icon name="folder" size={16} />
-        <span class="name">{g.name}</span>
-        {#if !isOpen(g.name)}
-          <span class="dots">{#each g.cats.slice(0, 4) as c (c.id)}<span class="mini" style:--c={c.color}></span>{/each}</span>
+  {#each entries as e ('cat' in e ? e.cat.id : `group:${e.group}`)}
+    {#if 'cat' in e}
+      {@render catRow(e.cat, false)}
+    {:else}
+      <button class="row folder" onclick={() => flip(e.group)} aria-expanded={isOpen(e.group)}>
+        <span class="ico"><span class="chev" class:open={isOpen(e.group)}><Icon name="right" size={12} stroke={2.6} /></span><Icon name="folder" size={16} /></span>
+        <span class="name">{e.group}</span>
+        {#if !isOpen(e.group)}
+          <span class="dots">{#each e.cats.slice(0, 4) as c (c.id)}<span class="mini" style:--c={c.color}></span>{/each}</span>
         {/if}
       </button>
-    {/if}
-    {#if isOpen(g.name)}
-      {#each g.cats as c (c.id)}
-        <button class="row" class:nested={!!g.name} class:on={c.id === selected} onclick={(e) => onpick(c.id, e)}>
-          <span class="dot" style:--c={c.color}></span>
-          <span class="name" class:muted={c.archived}>{c.name}</span>
-          {#if c.id === selected}<Icon name="check" size={15} stroke={2.6} />{/if}
-        </button>
-      {/each}
+      {#if isOpen(e.group)}
+        {#each e.cats as c (c.id)}{@render catRow(c, true)}{/each}
+      {/if}
     {/if}
   {:else}
     <p class="none">Нет такой категории</p>
@@ -94,13 +100,14 @@
     display: flex;
     flex-direction: column;
   }
+  /* Room on the left for the chevron of a folder: a folder and a category beside it share the column of the icon. */
   .row {
     display: flex;
     align-items: center;
     gap: 9px;
     width: 100%;
     min-height: 34px;
-    padding: 4px 8px;
+    padding: 4px 8px 4px 22px;
     border-radius: 8px;
     color: var(--text);
     text-align: left;
@@ -114,17 +121,27 @@
     color: var(--text-2);
   }
   .row.nested {
-    padding-left: 30px;
+    padding-left: 44px;
   }
   .folder {
-    gap: 6px;
     color: var(--text-2);
     font-weight: 550;
   }
+  .ico {
+    position: relative;
+    flex: none;
+    width: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
   .chev {
+    position: absolute;
+    left: -17px;
     display: grid;
     place-items: center;
     width: 14px;
+    color: var(--text-3);
     transition: transform 0.15s;
   }
   .chev.open {

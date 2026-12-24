@@ -134,6 +134,7 @@
   class:compact
   class:tiny
   class:dragged
+  class:lead={repeat || !item.work}
   class:on-top={onTop}
   class:from-prev={block.fromPrev}
   class:to-next={block.toNext}
@@ -151,7 +152,7 @@
   onpointerdown={down}
   oncontextmenu={menu}
   onkeydown={(e) => e.key === 'Enter' && ui.openItem(item, e.currentTarget)}>
-  <!-- The circle sits in the title's line, so the time below gets the whole width. -->
+  <!-- The circle sits in the title's line; the time below starts under the title, as its wrapped lines do. -->
   <div class="head">
     {#if repeat}
       <span class="loop" role="img" aria-label="Повтор"><Icon name="loop" size={compact ? 10 : 11} stroke={2.6} /></span>
@@ -303,6 +304,10 @@
   }
   .compact .head {
     align-items: center;
+  }
+  /* Under the title, past the circle or the repeat sign and the gap after it. */
+  .lead > .time {
+    padding-left: 18px;
   }
   /* The title and, in a one-line block, the time after it. A time that doesn't fit whole drops to a hidden second
      line: the title comes first. */

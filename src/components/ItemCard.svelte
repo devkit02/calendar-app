@@ -79,7 +79,7 @@
   let query = $state('');
 
   let card = $state<HTMLElement>();
-  let titleEl = $state<HTMLInputElement>();
+  let titleEl = $state<HTMLTextAreaElement>();
   let noteEl = $state<HTMLTextAreaElement>();
   let subEl = $state<HTMLInputElement>();
   let left = $state(0);
@@ -300,6 +300,18 @@
     if (ui.wide) el.focus();
   }
 
+  /** A text area as tall as its text. */
+  function fitHeight(el: HTMLTextAreaElement, _text: string) {
+    const fit = () => {
+      el.style.height = 'auto';
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return { update: fit, destroy: () => ro.disconnect() };
+  }
+
   let popEl = $state<HTMLElement>();
 
   onMount(() => {
@@ -437,13 +449,16 @@
       <h3 class="title static">{d.title}</h3>
     {:else}
       <div class="title-row">
-        <input
+        <!-- A long title wraps, to be read over whole; it stays one line of text: Enter closes the card. -->
+        <textarea
           class="title"
+          rows="1"
           bind:this={titleEl}
-          bind:value={d.title}
+          bind:value={() => d.title, (v) => (d.title = v.replace(/[\r\n]+/g, ' '))}
+          use:fitHeight={d.title}
           placeholder="Что сделать?"
           enterkeyhint="done"
-          onkeydown={(e) => e.key === 'Enter' && finish()} />
+          onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), finish())}></textarea>
         <button class="icon" title="Пункт чеклиста" aria-label="Пункт чеклиста" onclick={addCheck}><Icon name="list" size={18} /></button>
       </div>
     {/if}
@@ -641,9 +656,12 @@
 
   .title-row {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
     padding: 2px 8px 0 12px;
+  }
+  .title-row .icon {
+    margin-top: 2px;
   }
   .title {
     flex: 1;
@@ -656,6 +674,13 @@
     font: inherit;
     font-size: 19px;
     font-weight: 700;
+    line-height: 1.25;
+  }
+  textarea.title {
+    display: block;
+    resize: none;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .title::placeholder {
     color: var(--text-3);

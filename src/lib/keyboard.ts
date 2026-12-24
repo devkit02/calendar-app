@@ -25,7 +25,7 @@ export function primeKeyboard(): void {
 }
 
 /** Moves the focus to the form's field, keeping whatever was already typed into the hidden one. */
-export function focusField(el: HTMLInputElement | undefined, set: (typed: string) => void): void {
+export function focusField(el: HTMLInputElement | HTMLTextAreaElement | undefined, set: (typed: string) => void): void {
   if (!el) return;
   const typed = proxy && document.activeElement === proxy ? proxy.value : '';
   if (typed) set(typed);

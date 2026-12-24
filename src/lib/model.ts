@@ -93,6 +93,30 @@ export interface Category {
   index: number;
 }
 
+/** A line of the list of categories: a category without a group, or a group as a folder of its categories. */
+export type CatEntry = { cat: Category } | { group: string; cats: Category[] };
+
+/** Categories as the lists show them, in the order of categories.csv: one without a group stands on its own,
+ *  a group stands where its first category is. */
+export function categoryTree(cats: Category[]): CatEntry[] {
+  const out: CatEntry[] = [];
+  const groups = new Map<string, Category[]>();
+  for (const c of cats) {
+    if (!c.group) {
+      out.push({ cat: c });
+      continue;
+    }
+    const g = groups.get(c.group);
+    if (g) g.push(c);
+    else {
+      const list = [c];
+      groups.set(c.group, list);
+      out.push({ group: c.group, cats: list });
+    }
+  }
+  return out;
+}
+
 export interface Model {
   categories: Category[];
   catById: Map<string, Category>;

@@ -26,7 +26,10 @@ export type Change =
   | { t: 'series'; kind: 'add'; row: Row }
   | { t: 'series'; kind: 'edit'; id: string; changes: Row }
   | { t: 'category'; kind: 'add'; row: Row }
-  | { t: 'category'; kind: 'edit'; id: string; changes: Row };
+  | { t: 'category'; kind: 'edit'; id: string; changes: Row }
+  /** The rows of categories.csv in this order of ids; a row not named (added elsewhere meanwhile) keeps its place
+   *  after them. */
+  | { t: 'category'; kind: 'order'; ids: string[] };
 
 export interface Op {
   opId: string;
@@ -138,6 +141,12 @@ function applyChange(files: Files, c: Change): Files | string {
   let text = files[path] || columns.join(',') + '\n';
   const t = table(path, text);
   const header = headerOf(path, text, columns);
+  if (c.kind === 'order') {
+    const rank = new Map(c.ids.map((id, k) => [id, k]));
+    const rows = [...t.rows].sort((a, b) => (rank.get(a.values.id) ?? 1e9) - (rank.get(b.values.id) ?? 1e9));
+    const body = rows.map((r) => text.slice(r.start, r.end).replace(/\n?$/, '\n')).join('');
+    return { ...files, [path]: text.slice(0, t.bodyStart) + body };
+  }
   if (c.kind === 'add') {
     if (t.rows.some((r) => r.values.id === c.row.id)) return files;
     // A new category goes after the last active one, before the archived ones.

@@ -183,7 +183,7 @@
     transform: rotate(90deg);
   }
   .cats {
-    padding: 0 2px 4px 8px;
+    padding: 0 2px 4px 0;
   }
   .tags {
     padding: 2px 4px 4px 8px;
