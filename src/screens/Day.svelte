@@ -225,7 +225,7 @@
     position: sticky;
     top: 0;
     z-index: 10;
-    padding: calc(var(--safe-top) + var(--edge-blur) + 6px) 12px 6px;
+    padding: calc(var(--head-top) + 6px) 12px 6px;
     background: var(--bg);
     border-bottom: 1px solid var(--line);
   }
