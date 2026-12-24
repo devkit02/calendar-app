@@ -8,7 +8,7 @@
   // item without a title is not saved.
   //
   // The header shows when the item is; a tap opens the panel with the date, time, repeat and deadline. The category is
-  // picked from a list with a search, the rest is behind the dots. On a computer the panels open over the card, next to
+  // picked from a list with a search, tags from theirs (the tag button, or a tap on a tag), the rest is behind the dots. On a computer the panels open over the card, next to
   // what opened them; on the phone in the card's place. A click outside the card on another block opens that one; on
   // free time it only closes the card.
 
@@ -36,6 +36,7 @@
   import { addDays, deviceTz, fmtDuration, fmtRelDay, fmtShort, fromMin, toMin, weekday, WEEKDAYS } from '../lib/time';
   import { ui, type Rect } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
+  import TagPicker from './TagPicker.svelte';
 
   let {
     item,
@@ -54,7 +55,7 @@
   function blank(): Item {
     const s = slot ?? { date: '', start: '', end: '' };
     return {
-      id: '', date: s.date, start: s.start, end: s.end, days: 1, tz: deviceTz(), title: '', category: category ?? INBOX,
+      id: '', date: s.date, start: s.start, end: s.end, days: 1, tz: deviceTz(), title: '', category: category ?? INBOX, tags: [],
       status: '', at: '', deadline: '', remind: '', parent: parent ?? '', series: '', occurrence: '', note: '',
     };
   }
@@ -65,7 +66,7 @@
   let d = $state<Draft>(structuredClone(initial));
   const initialJson = JSON.stringify(initial);
 
-  type Panel = 'time' | 'category' | 'more' | 'parent';
+  type Panel = 'time' | 'category' | 'tags' | 'more' | 'parent';
   let panel = $state<Panel | null>(null);
   /** The control that opened the panel: on a computer the panel stands next to it. */
   let trigger = $state<HTMLElement | null>(null);
@@ -575,7 +576,7 @@
 {/snippet}
 
 {#snippet panelBody()}
-  {#if panel === 'time'}{@render timePanel()}{:else if panel === 'category'}{@render categoryPanel()}{:else if panel === 'more'}{@render morePanel()}{:else if panel === 'parent'}{@render parentPanel()}{/if}
+  {#if panel === 'time'}{@render timePanel()}{:else if panel === 'category'}{@render categoryPanel()}{:else if panel === 'tags'}<TagPicker selected={d.tags} onchange={(t) => (d.tags = t)} />{:else if panel === 'more'}{@render morePanel()}{:else if panel === 'parent'}{@render parentPanel()}{/if}
 {/snippet}
 
 {#if !ui.wide}<div class="overlay" role="presentation" onpointerdown={() => finish()}></div>{/if}
@@ -677,6 +678,14 @@
         </div>
       {/if}
 
+      {#if d.tags.length && !work}
+        <div class="tags">
+          {#each d.tags as t (t)}
+            <button class="tag" title="Теги" onclick={(e) => open('tags', e)}>#{t}</button>
+          {/each}
+        </div>
+      {/if}
+
       {#if project}
         <div class="project-row">
           <button class="project" title="Открыть задачу" onclick={() => project && openOther(project)}><Icon name="sub" size={15} />{project.title}</button>
@@ -700,9 +709,12 @@
         <button class="cat" class:on={panel === 'category'} onclick={(e) => open('category', e)}>
           <span class="dot" style:--c={cat?.color}></span>{cat?.name ?? d.category}<Icon name="down" size={14} />
         </button>
-        {#if !isNew}
-          <button class="icon" class:on={panel === 'more'} aria-label="Ещё" title="Ещё" onclick={(e) => open('more', e)}><Icon name="more" size={20} /></button>
-        {/if}
+        <div class="foot-tools">
+          <button class="icon" class:on={panel === 'tags'} aria-label="Теги" title="Теги" onclick={(e) => open('tags', e)}><Icon name="tag" size={18} /></button>
+          {#if !isNew}
+            <button class="icon" class:on={panel === 'more'} aria-label="Ещё" title="Ещё" onclick={(e) => open('more', e)}><Icon name="more" size={20} /></button>
+          {/if}
+        </div>
       {/if}
     </div>
   {/if}
@@ -710,7 +722,7 @@
 
 {#if panel && ui.wide}
   {#key panel}
-    <div class="pop {panel}" bind:this={popEl} data-align={panel === 'more' || panel === 'parent' ? 'end' : 'start'} use:popover={trigger}>
+    <div class="pop {panel}" bind:this={popEl} data-align={panel === 'more' || panel === 'parent' || panel === 'tags' ? 'end' : 'start'} use:popover={trigger}>
       {@render panelBody()}
     </div>
   {/key}
@@ -1038,6 +1050,31 @@
   }
   .pop.more {
     width: 230px;
+  }
+  .pop.tags {
+    width: 260px;
+  }
+  .foot-tools {
+    display: flex;
+    gap: 2px;
+  }
+  .tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-top: 2px;
+  }
+  .tag {
+    padding: 2px 8px;
+    border-radius: 7px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font-size: 13px;
+    font-weight: 550;
+  }
+  .tag:hover {
+    background: var(--surface-3);
+    color: var(--text);
   }
   .pop.parent {
     width: 300px;

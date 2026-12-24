@@ -1,5 +1,6 @@
 // The data model built from the CSV files of the data repository. The format is described in its README.
 // Category names and colours come only from the data; the code knows just the two special ids.
+// Tags are words in the `tags` column, space-separated: they cut across categories, e.g. a trip.
 // Meetings of the work calendar come from work/YYYY.csv: a script in Google writes them, the app only shows them.
 
 import { readTable, type Row, type Table } from './csv';
@@ -14,9 +15,9 @@ export const INBOX = 'inbox';
 export const WORK_CALENDAR = 'work-calendar';
 
 export const ITEM_COLUMNS = [
-  'id', 'date', 'start', 'end', 'days', 'tz', 'title', 'category', 'status', 'at', 'deadline', 'remind', 'parent', 'series', 'occurrence', 'note',
+  'id', 'date', 'start', 'end', 'days', 'tz', 'title', 'category', 'tags', 'status', 'at', 'deadline', 'remind', 'parent', 'series', 'occurrence', 'note',
 ];
-export const SERIES_COLUMNS = ['id', 'title', 'category', 'start', 'end', 'tz', 'rule', 'from', 'until', 'remind', 'note'];
+export const SERIES_COLUMNS = ['id', 'title', 'category', 'tags', 'start', 'end', 'tz', 'rule', 'from', 'until', 'remind', 'note'];
 export const CATEGORY_COLUMNS = ['id', 'name', 'color', 'group', 'status'];
 
 export function isWorkPath(path: string): boolean {
@@ -51,6 +52,8 @@ export interface Item {
   tz: string;
   title: string;
   category: string;
+  /** Tags without «#», in the order they were added. */
+  tags: string[];
   status: Status;
   at: string;
   deadline: string;
@@ -69,6 +72,7 @@ export interface Series {
   id: string;
   title: string;
   category: string;
+  tags: string[];
   start: string;
   end: string;
   tz: string;
@@ -109,6 +113,8 @@ export interface Model {
   overrides: Map<string, Item>;
   /** Sub-items by their project's id. */
   children: Map<string, Item[]>;
+  /** Items (with and without a date) and series by tag. */
+  tagged: Map<string, { items: Item[]; series: Series[] }>;
 }
 
 const tableCache = new Map<string, { text: string; table: Table }>();
@@ -128,6 +134,26 @@ export function itemPaths(files: Files): string[] {
 
 const STATUSES = new Set(['', 'done', 'cancelled']);
 
+/** A tag as it is stored: lower case, no «#», a hyphen between words; letters, digits, hyphens. «#Отпуск Кельхайм» → «отпуск-кельхайм». */
+export function normTag(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .replace(/^#+/, '')
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^\p{L}\p{N}-]+/gu, '')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function parseTags(s: string | undefined): string[] {
+  return [...new Set((s ?? '').split(/\s+/).map(normTag).filter(Boolean))];
+}
+
+export function tagsText(tags: string[]): string {
+  return tags.join(' ');
+}
+
 export function toItem(r: Row): Item {
   return {
     id: r.id ?? '',
@@ -138,6 +164,7 @@ export function toItem(r: Row): Item {
     tz: r.tz ?? '',
     title: r.title ?? '',
     category: r.category || INBOX,
+    tags: parseTags(r.tags),
     status: (STATUSES.has(r.status) ? r.status : '') as Status,
     at: r.at ?? '',
     deadline: r.deadline ?? '',
@@ -159,6 +186,7 @@ export function itemRow(i: Item): Row {
     tz: i.tz,
     title: i.title,
     category: i.category,
+    tags: tagsText(i.tags),
     status: i.status,
     at: i.at,
     deadline: i.deadline,
@@ -175,6 +203,7 @@ export function seriesRow(s: Series): Row {
     id: s.id,
     title: s.title,
     category: s.category,
+    tags: tagsText(s.tags),
     start: s.start,
     end: s.end,
     tz: s.tz,
@@ -211,6 +240,7 @@ function workItems(path: string, text: string): Item[] {
     tz: r.tz ?? '',
     title: r.title || 'Без названия',
     category: WORK_CALENDAR,
+    tags: [],
     status: '',
     at: '',
     deadline: '',
@@ -236,6 +266,7 @@ export function virtualItem(s: Series, date: string): Item {
     tz: s.tz,
     title: s.title,
     category: s.category,
+    tags: [...s.tags],
     status: '',
     at: '',
     deadline: '',
@@ -278,6 +309,7 @@ export function buildModel(files: Files): Model {
         id: r.id,
         title: r.title ?? '',
         category: r.category || INBOX,
+        tags: parseTags(r.tags),
         start: r.start ?? '',
         end: r.end ?? '',
         tz: r.tz ?? '',
@@ -334,7 +366,17 @@ export function buildModel(files: Files): Model {
     if (!i.start && i.days > 1) spanning.push(i);
   }
 
-  return { categories, catById, series, seriesById, dated, work, undated, byId, byDate, spanning, overrides, children };
+  const tagged = new Map<string, { items: Item[]; series: Series[] }>();
+  const slot = (t: string) => {
+    let e = tagged.get(t);
+    if (!e) tagged.set(t, (e = { items: [], series: [] }));
+    return e;
+  };
+  for (const i of dated) for (const t of i.tags) slot(t).items.push(i);
+  for (const i of undated) for (const t of i.tags) slot(t).items.push(i);
+  for (const s of series) for (const t of s.tags) slot(t).series.push(s);
+
+  return { categories, catById, series, seriesById, dated, work, undated, byId, byDate, spanning, overrides, children, tagged };
 }
 
 /** The colour of a category, grey for one missing from categories.csv. */

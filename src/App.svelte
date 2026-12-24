@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
   import CategorySheet from './components/CategorySheet.svelte';
+  import TagSheet from './components/TagSheet.svelte';
   import Icon from './components/Icon.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import Dialog from './components/Dialog.svelte';
@@ -80,6 +81,10 @@
   {:else if sheet?.kind === 'category'}
     {#key sheet}
       <CategorySheet category={sheet.category} />
+    {/key}
+  {:else if sheet?.kind === 'tag'}
+    {#key sheet}
+      <TagSheet tag={sheet.tag} />
     {/key}
   {/if}
 

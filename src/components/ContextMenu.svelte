@@ -1,21 +1,23 @@
 <script lang="ts">
-  // The menu of a block on a right click: another date, a copy, another category, delete.
+  // The menu of a block on a right click: another date, a copy, another category, a tag on or off, delete.
   // It closes on a click outside, Escape, scrolling or resizing the window.
 
   import { onMount } from 'svelte';
   import { duplicateItem, moveItem } from '../lib/actions';
-  import { askCategory, askDelete } from '../lib/menu';
+  import { askCategory, askDelete, askTags } from '../lib/menu';
   import { WORK_CALENDAR, type Item } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { addDays } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
+  import TagPicker from './TagPicker.svelte';
 
   let { item, x, y }: { item: Item; x: number; y: number } = $props();
 
   let el = $state<HTMLElement>();
   let dateEl = $state<HTMLInputElement>();
   let showCats = $state(false);
+  let showTags = $state(false);
   let left = $state(0);
   let top = $state(0);
 
@@ -25,6 +27,7 @@
   $effect(() => {
     if (!el) return;
     void showCats;
+    void showTags;
     const r = el.getBoundingClientRect();
     left = Math.max(8, x + r.width > innerWidth - 8 ? x - r.width : x);
     top = Math.max(8, Math.min(y, innerHeight - r.height - 8));
@@ -86,7 +89,7 @@
     {/if}
   </div>
   <button class="row" onclick={() => run(() => duplicateItem(item) && ui.flash('Копия создана'))}><Icon name="copy" size={17} />Дублировать</button>
-  <button class="row" onclick={() => (showCats = !showCats)} aria-expanded={showCats}>
+  <button class="row" onclick={() => ((showCats = !showCats), (showTags = false))} aria-expanded={showCats}>
     <Icon name="folder" size={17} />Категория<span class="chev" class:open={showCats}><Icon name="right" size={15} /></span>
   </button>
   {#if showCats}
@@ -97,6 +100,14 @@
           {#if c.id === item.category}<Icon name="check" size={15} stroke={2.6} />{/if}
         </button>
       {/each}
+    </div>
+  {/if}
+  <button class="row" onclick={() => ((showTags = !showTags), (showCats = false))} aria-expanded={showTags}>
+    <Icon name="tag" size={17} />Теги{#if item.tags.length}<span class="tag-count">{item.tags.length}</span>{/if}<span class="chev" class:open={showTags}><Icon name="right" size={15} /></span>
+  </button>
+  {#if showTags}
+    <div class="tags">
+      <TagPicker selected={item.tags} onchange={(t) => run(() => askTags(item, t, { x: left + 20, y: top + 20 }))} />
     </div>
   {/if}
   <div class="sep"></div>
@@ -175,6 +186,13 @@
   }
   .cats {
     padding-left: 8px;
+  }
+  .tags {
+    padding: 2px 4px 4px 8px;
+  }
+  .tag-count {
+    color: var(--text-3);
+    font-size: 12.5px;
   }
   .cat {
     padding: 6px 10px;

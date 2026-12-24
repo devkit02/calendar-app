@@ -3,7 +3,7 @@
 
 import type { Row } from './csv';
 import { dayEntries } from './day';
-import { itemRow, newId, seriesRow, type Item, type Model, type Series, type Status } from './model';
+import { itemRow, newId, seriesRow, tagsText, type Item, type Model, type Series, type Status } from './model';
 import type { Change } from './ops';
 import { describeRule, ruleText, type Rule } from './rrule';
 import { app } from './store.svelte';
@@ -118,7 +118,7 @@ export function duplicateItem(i: Item): string {
 export function addToList(title: string, category: string, parent = '', date = ''): void {
   const m = app.model;
   const row = itemRow({
-    id: newId(m), date, start: '', end: '', days: 1, tz: date ? deviceTz() : '', title: title.trim(), category, status: '',
+    id: newId(m), date, start: '', end: '', days: 1, tz: date ? deviceTz() : '', title: title.trim(), category, tags: [], status: '',
     at: '', deadline: '', remind: '', parent, series: '', occurrence: '', note: '',
   });
   app.enqueue({ message: date ? `Новое: «${row.title}» ${date}` : `В список: «${row.title}»`, changes: [{ t: 'item', kind: 'add', row }] });
@@ -129,6 +129,7 @@ export function addToList(title: string, category: string, parent = '', date = '
 export interface Draft {
   title: string;
   category: string;
+  tags: string[];
   date: string;
   allDay: boolean;
   start: string;
@@ -150,6 +151,7 @@ export function draftOf(m: Model, i: Item): Draft {
   return {
     title: i.title,
     category: i.category,
+    tags: [...i.tags],
     date: i.date,
     allDay: !i.start,
     start: i.start,
@@ -177,6 +179,7 @@ function plainChanges(i: Item, d: Draft): Row {
   const ch: Row = {};
   const fields = ['title', 'category', 'at', 'deadline', 'remind', 'note', 'parent'] as const;
   for (const f of fields) if (d[f] !== i[f]) ch[f] = f === 'title' ? d.title.trim() : d[f];
+  if (tagsText(d.tags) !== tagsText(i.tags)) ch.tags = tagsText(d.tags);
   if (d.allDay && ch.at !== undefined) ch.at = '';
   return ch;
 }
@@ -191,8 +194,9 @@ function templateChanges(s: Series, d: Draft): Row {
   const ch: Row = {};
   const start = d.allDay ? '' : d.start;
   const end = d.allDay ? '' : d.end || d.start;
-  const t: Row = { title: d.title.trim(), category: d.category, start, end, remind: d.remind, note: d.note };
-  for (const [k, v] of Object.entries(t)) if (v !== (s as unknown as Row)[k]) ch[k] = v;
+  const t: Row = { title: d.title.trim(), category: d.category, tags: tagsText(d.tags), start, end, remind: d.remind, note: d.note };
+  const cur = seriesRow(s);
+  for (const [k, v] of Object.entries(t)) if (v !== cur[k]) ch[k] = v;
   return ch;
 }
 
@@ -214,10 +218,8 @@ export function needsScope(m: Model, i: Item, d: Draft): boolean {
   if (!s || ruleChanged(s, d) || isDetached(m, i)) return false;
   const tc = templateChanges(s, d);
   // An occurrence that differs from the series already: compare with the occurrence, not the template.
-  return Object.keys(tc).some((k) => {
-    const cur = k === 'title' ? i.title : k === 'category' ? i.category : k === 'start' ? i.start : k === 'end' ? i.end : k === 'remind' ? i.remind : i.note;
-    return tc[k] !== cur;
-  });
+  const cur = itemRow(i);
+  return Object.keys(tc).some((k) => tc[k] !== cur[k]);
 }
 
 export function createFromDraft(d: Draft): void {
@@ -228,7 +230,7 @@ export function createFromDraft(d: Draft): void {
   if (d.rule) {
     const id = newId(m);
     const row: Row = {
-      id, title: d.title.trim(), category: d.category, start: slot.start, end: slot.end, tz,
+      id, title: d.title.trim(), category: d.category, tags: tagsText(d.tags), start: slot.start, end: slot.end, tz,
       rule: ruleText(d.rule), from: slot.date, until: d.until, remind: d.remind, note: d.note,
     };
     const changes: Change[] = [{ t: 'series', kind: 'add', row }];
@@ -247,7 +249,7 @@ export function createFromDraft(d: Draft): void {
 function toFields(d: Draft, slot: Slot, tz: string): Item {
   return {
     id: '', date: slot.date, start: slot.start, end: slot.end, days: slot.days ?? 1, tz, title: d.title.trim(), category: d.category,
-    status: d.status, at: d.allDay ? '' : d.at, deadline: d.deadline, remind: d.remind,
+    tags: [...d.tags], status: d.status, at: d.allDay ? '' : d.at, deadline: d.deadline, remind: d.remind,
     parent: d.parent, series: '', occurrence: '', note: d.note,
   };
 }
@@ -265,7 +267,7 @@ export function saveDraft(i: Item, d: Draft, scope: 'one' | 'following'): void {
     taken.add(sid);
     const tz = i.tz || deviceTz();
     const row: Row = {
-      id: sid, title: d.title.trim(), category: d.category, start: slot.start, end: slot.end, tz,
+      id: sid, title: d.title.trim(), category: d.category, tags: tagsText(d.tags), start: slot.start, end: slot.end, tz,
       rule: ruleText(d.rule), from: slot.date, until: d.until, remind: d.remind, note: d.note,
     };
     const changes: Change[] = [{ t: 'series', kind: 'add', row }];
@@ -310,7 +312,7 @@ export function saveDraft(i: Item, d: Draft, scope: 'one' | 'following'): void {
     }
   }
   // This occurrence: the new template, plus what changed in it alone.
-  const template = pick(tc, ['title', 'category', 'start', 'end', 'remind', 'note']);
+  const template = pick(tc, ['title', 'category', 'tags', 'start', 'end', 'remind', 'note']);
   const specific: Row = pick(own, ['status', 'at', 'deadline', 'parent']);
   const slot = slotOf(d);
   if (slot.date !== occ) Object.assign(specific, retimeChanges(i, slot));
@@ -325,6 +327,19 @@ function pick(r: Row, keys: string[]): Row {
   const out: Row = {};
   for (const k of keys) if (r[k] !== undefined) out[k] = r[k];
   return out;
+}
+
+/** A tag renamed, or removed when `to` is empty, in every item and series that has it: one action, one commit. */
+export function retag(from: string, to: string): void {
+  const m = app.model;
+  const e = m.tagged.get(from);
+  if (!e || from === to) return;
+  const swap = (tags: string[]) => tagsText([...new Set(tags.flatMap((t) => (t === from ? (to ? [to] : []) : [t])))]);
+  const changes: Change[] = [
+    ...e.items.map((i): Change => ({ t: 'item', kind: 'edit', id: i.id, changes: { tags: swap(i.tags) } })),
+    ...e.series.map((s): Change => ({ t: 'series', kind: 'edit', id: s.id, changes: { tags: swap(s.tags) } })),
+  ];
+  app.enqueue({ message: to ? `Тег #${from} → #${to}` : `Тег #${from} убран`, changes });
 }
 
 /** End a series: this occurrence is its last. */

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // One list of the Tasks screen: a smart one or a category. At the top a field adds a task to it; below, its
-  // sections. A task with sub-tasks shows them under it in a category's list; smart lists show each task on its own.
+  // One list of the Tasks screen: a smart one, a category or a tag. At the top a field adds a task to it, or for a tag
+  // what the tag took; below, its sections. A task with sub-tasks shows them under it in a category's list; smart lists show each task on its own.
 
   import { addToList, blockMinutes } from '../lib/actions';
   import { flip, isOpen } from '../lib/folds.svelte';
@@ -12,19 +12,23 @@
   import { ui } from '../lib/ui.svelte';
   import Header from './Header.svelte';
   import Icon, { type IconName } from './Icon.svelte';
+  import TagSummary from './TagSummary.svelte';
   import TaskRow from './TaskRow.svelte';
 
   let { list }: { list: ListRef } = $props();
 
   const m = $derived(app.model);
   const smart = $derived('smart' in list ? list.smart : null);
+  const tag = $derived('tag' in list ? list.tag : null);
   const catId = $derived('cat' in list ? list.cat : smart === 'inbox' ? INBOX : null);
   const cat = $derived(catId ? m.catById.get(catId) : undefined);
   const work = $derived(catId === WORK_CALENDAR);
-  const title = $derived(smart ? SMART.find((s) => s.id === smart)!.name : (cat?.name ?? categoryName(m, catId ?? '')));
+  const title = $derived(
+    smart ? SMART.find((s) => s.id === smart)!.name : tag ? `#${tag}` : (cat?.name ?? categoryName(m, catId ?? '')),
+  );
   const all = $derived(sections(m, list, app.today, app.now));
   const shown = $derived(all.filter((s) => s.items.length || s.series?.length));
-  const listKey = $derived(smart ?? `cat:${catId}`);
+  const listKey = $derived(smart ?? (tag ? `tag:${tag}` : `cat:${catId}`));
   /** Smart lists of days: the time is in the section, the category beside each task. */
   const byDay = $derived(smart === 'today' || smart === 'week' || smart === 'review' || smart === 'done');
   const nest = $derived(!!catId);
@@ -98,7 +102,9 @@
           ? { icon: 'done', text: 'Пока ничего не отмечено', sub: '' }
           : catId === INBOX
             ? { icon: 'inbox', text: 'Инбокс пуст', sub: 'Сюда попадает всё, что записано на бегу.' }
-            : { icon: 'checkbox', text: 'Задач нет', sub: '' },
+            : tag
+              ? { icon: 'tag', text: 'Записей с тегом нет', sub: 'Тег ставится в карточке записи или в меню по правому клику.' }
+              : { icon: 'checkbox', text: 'Задач нет', sub: '' },
   );
 </script>
 
@@ -107,6 +113,8 @@
     {#snippet actions()}
       {#if cat && !work}
         <button class="icon-btn" aria-label="Изменить категорию" onclick={() => (ui.sheet = { kind: 'category', category: cat })}><Icon name="edit" size={19} /></button>
+      {:else if tag && m.tagged.has(tag)}
+        <button class="icon-btn" aria-label="Изменить тег" onclick={() => tag && (ui.sheet = { kind: 'tag', tag })}><Icon name="edit" size={19} /></button>
       {/if}
     {/snippet}
   </Header>
@@ -117,6 +125,8 @@
     <div class="spacer"></div>
     {#if cat && !work}
       <button class="tool" aria-label="Изменить категорию" title="Изменить категорию" onclick={() => (ui.sheet = { kind: 'category', category: cat })}><Icon name="edit" size={18} /></button>
+    {:else if tag && m.tagged.has(tag)}
+      <button class="tool" aria-label="Изменить тег" title="Переименовать или убрать тег" onclick={() => tag && (ui.sheet = { kind: 'tag', tag })}><Icon name="edit" size={18} /></button>
     {/if}
   </div>
 {/if}
@@ -124,6 +134,8 @@
 <div class="page">
   {#if hours && !ui.wide}<p class="stats phone">Неделя {isoWeek(app.today)}: {fmtDuration(hours.week)} · 30 дней: {fmtDuration(hours.month)}</p>{/if}
   {#if work}<p class="stats phone">Встречи из рабочего Google Календаря: их меняют там, здесь они только для просмотра.</p>{/if}
+
+  {#if tag}<TagSummary {tag} />{/if}
 
   {#if canAdd}
     <form class="add" onsubmit={add}>

@@ -116,7 +116,8 @@ export function localDate(d = new Date()): string {
 const dayMonth = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const dayMonthYear = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const monthYear = new Intl.DateTimeFormat('ru', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-const monthShort = new Intl.DateTimeFormat('ru', { month: 'short', timeZone: 'UTC' });
+// With the day, so the month is in the right case: «11 июл.», «1 мая», not «11 июль».
+const dayMonthShort = new Intl.DateTimeFormat('ru', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 export const WEEKDAYS = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'];
 export const WEEKDAYS_FULL = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота', 'воскресенье'];
@@ -147,7 +148,7 @@ export function fmtMonthYear(s: string): string {
 
 /** «21 дек.» */
 export function fmtShort(s: string): string {
-  return `${Number(s.slice(8))} ${monthShort.format(new Date(utc(s)))}`;
+  return dayMonthShort.format(new Date(utc(s)));
 }
 
 /** «7 ч 30 мин», «45 мин». */
@@ -156,6 +157,21 @@ export function fmtDuration(min: number): string {
   const m = min % 60;
   if (!h) return `${m} мин`;
   return m ? `${h} ч ${m} мин` : `${h} ч`;
+}
+
+/** Hours in a total: «45 мин», «1,5 ч», «61 ч». */
+export function fmtHours(min: number): string {
+  if (min < 60) return `${Math.round(min)} мин`;
+  const h = min / 60;
+  return h < 10 ? `${String(Math.round(h * 10) / 10).replace('.', ',')} ч` : `${Math.round(h)} ч`;
+}
+
+/** The word for a count: plural(5, ['день', 'дня', 'дней']) → «дней». */
+export function plural(n: number, forms: [string, string, string]): string {
+  const a = n % 100;
+  const b = n % 10;
+  if (a >= 11 && a <= 14) return forms[2];
+  return b === 1 ? forms[0] : b >= 2 && b <= 4 ? forms[1] : forms[2];
 }
 
 /** ISO week number: the week with the year's first Thursday is the first. */

@@ -40,7 +40,9 @@ export type SheetState =
   | { kind: 'item'; item: Item; anchor?: Rect }
   /** A new item at a slot: its card stands beside the new block. */
   | { kind: 'new'; slot: Slot; category?: string; parent?: string }
-  | { kind: 'category'; category: Category | null };
+  | { kind: 'category'; category: Category | null }
+  /** A tag: rename it or take it off everything. */
+  | { kind: 'tag'; tag: string };
 
 const PANEL_KEY = 'calendar.panel';
 const HOURS_KEY = 'calendar.hours';

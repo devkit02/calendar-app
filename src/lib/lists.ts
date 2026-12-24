@@ -1,17 +1,18 @@
 // What the lists of the Tasks screen hold. Smart lists gather items from every category by time: today, the
 // next seven days, what is over and not sorted out yet, the repeats, what is done. A category's own list holds
-// what has no date, what is planned, its repeats and what is done.
+// what has no date, what is planned, its repeats and what is done. A tag's list holds what is not done yet, its
+// repeats and what is done by month, with what the tag took: hours, days, hours by category.
 
-import { hasEnded } from './actions';
+import { blockMinutes, hasEnded } from './actions';
 import { dayEntries } from './day';
 import { INBOX, WORK_CALENDAR, type Item, type Model, type Series } from './model';
-import { addDays } from './time';
+import { addDays, fmtHours, fmtMonthYear } from './time';
 import type { IconName } from '../components/Icon.svelte';
 
 export type SmartId = 'inbox' | 'today' | 'week' | 'review' | 'repeats' | 'done';
 
-/** A list on the screen: a smart one, or a category. */
-export type ListRef = { smart: SmartId } | { cat: string };
+/** A list on the screen: a smart one, a category or a tag. */
+export type ListRef = { smart: SmartId } | { cat: string } | { tag: string };
 
 export const SMART: { id: SmartId; name: string; icon: IconName }[] = [
   { id: 'inbox', name: 'Инбокс', icon: 'inbox' },
@@ -100,6 +101,7 @@ function doneItems(m: Model, category?: string): Item[] {
 }
 
 export function sections(m: Model, list: ListRef, today: string, now: number): Section[] {
+  if ('tag' in list) return tagSections(m, list.tag);
   if ('cat' in list) return categorySections(m, list.cat, today, now);
   switch (list.smart) {
     case 'inbox':
@@ -196,4 +198,71 @@ export function parentCandidates(m: Model, i: Item, today: string): Item[] {
   return [...m.undated, ...m.dated.filter((x) => x.date >= from)]
     .filter((x) => x.status === '' && !x.series && !x.parent && x.id && x.id !== i.id && x.category !== WORK_CALENDAR)
     .sort((a, b) => Number(b.category === i.category) - Number(a.category === i.category) || Number(!!a.date) - Number(!!b.date));
+}
+
+/** Tags in use, the most used first. */
+export function allTags(m: Model): { tag: string; n: number }[] {
+  return [...m.tagged.entries()]
+    .map(([tag, e]) => ({ tag, n: e.items.length + e.series.length }))
+    .sort((a, b) => b.n - a.n || a.tag.localeCompare(b.tag));
+}
+
+/** Minutes of a done block; all-day items and moments count none. */
+const doneMinutes = (i: Item) => (i.status === 'done' && i.start && i.end ? blockMinutes(i.start, i.end) : 0);
+
+export interface TagStats {
+  minutes: number;
+  /** Days with anything done: an all-day item counts every day it lasts. */
+  days: number;
+  from: string;
+  to: string;
+  records: number;
+  byCat: { id: string; minutes: number }[];
+}
+
+/** What a tag took, from what is done with it. Null while nothing is. */
+export function tagStats(m: Model, tag: string): TagStats | null {
+  const done = (m.tagged.get(tag)?.items ?? []).filter((i) => i.status === 'done' && i.date);
+  if (!done.length) return null;
+  const days = new Set<string>();
+  const byCat = new Map<string, number>();
+  let minutes = 0;
+  for (const i of done) {
+    for (let n = 0; n < (i.start ? 1 : i.days); n++) days.add(addDays(i.date, n));
+    const min = doneMinutes(i);
+    minutes += min;
+    if (min) byCat.set(i.category, (byCat.get(i.category) ?? 0) + min);
+  }
+  const sorted = [...days].sort();
+  return {
+    minutes,
+    days: days.size,
+    from: sorted[0],
+    to: sorted[sorted.length - 1],
+    records: done.length,
+    byCat: [...byCat.entries()].map(([id, min]) => ({ id, minutes: min })).sort((a, b) => b.minutes - a.minutes),
+  };
+}
+
+/** How many months of what is done stay open at first: older ones fold. */
+const OPEN_MONTHS = 3;
+
+function tagSections(m: Model, tag: string): Section[] {
+  const e = m.tagged.get(tag);
+  const items = e?.items ?? [];
+  const months = new Map<string, Item[]>();
+  for (const i of items.filter((x) => x.status === 'done').sort(byWhenDesc)) {
+    const key = i.date.slice(0, 7);
+    const l = months.get(key);
+    if (l) l.push(i);
+    else months.set(key, [i]);
+  }
+  return [
+    { key: 'open', title: 'Не сделано', items: items.filter((i) => i.status === '').sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || byWhen(a, b)) },
+    { key: 'repeats', title: 'Повторы', items: [], series: e?.series ?? [] },
+    ...[...months.entries()].map(([key, list], n): Section => {
+      const min = list.reduce((s, i) => s + doneMinutes(i), 0);
+      return { key, title: `${fmtMonthYear(key + '-01')}${min ? ' · ' + fmtHours(min) : ''}`, items: list, folded: n >= OPEN_MONTHS };
+    }),
+  ];
 }

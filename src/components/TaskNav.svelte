@@ -1,10 +1,10 @@
 <script lang="ts">
   // The lists of the Tasks screen: on a computer a panel on the left, on the phone the screen itself.
   // At the top the inbox and the lists by time; then the categories, their groups as folders, the archive folded;
-  // the work calendar; at the bottom the repeats and what is done.
+  // the tags in use, by name; the work calendar; at the bottom the repeats and what is done.
 
   import { flip, isOpen } from '../lib/folds.svelte';
-  import { openCount, smartCount, SMART, type ListRef, type SmartId } from '../lib/lists';
+  import { allTags, openCount, smartCount, SMART, type ListRef, type SmartId } from '../lib/lists';
   import { INBOX, WORK_CALENDAR, type Category } from '../lib/model';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -34,6 +34,8 @@
 
   const isSmart = (id: SmartId) => !!current && 'smart' in current && current.smart === id;
   const isCat = (id: string) => !!current && 'cat' in current && current.cat === id;
+  const isTag = (t: string) => !!current && 'tag' in current && current.tag === t;
+  const tags = $derived(allTags(m).sort((a, b) => a.tag.localeCompare(b.tag)));
 
   function edit(e: MouseEvent, c: Category) {
     e.preventDefault();
@@ -98,6 +100,23 @@
       {/if}
     {/if}
   </div>
+
+  {#if tags.length}
+    <div class="head"><span>Теги</span></div>
+    <div class="group">
+      {#each tags as t (t.tag)}
+        <a
+          class="row"
+          class:on={isTag(t.tag)}
+          href="#/cat?tag={encodeURIComponent(t.tag)}"
+          oncontextmenu={(e) => (e.preventDefault(), (ui.sheet = { kind: 'tag', tag: t.tag }))}>
+          <span class="ico"><Icon name="hash" size={17} /></span>
+          <span class="name">{t.tag}</span>
+          <span class="count">{t.n}</span>
+        </a>
+      {/each}
+    </div>
+  {/if}
 
   {#if m.work.length}
     <div class="head"><span>Календари</span></div>

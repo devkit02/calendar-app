@@ -72,3 +72,20 @@ export function askCategory(i: Item, category: string, at?: Point): void {
     ],
   };
 }
+
+/** Other tags; for an occurrence of a series, only it or the series from it on. */
+export function askTags(i: Item, tags: string[], at?: Point): void {
+  const d = { ...draftOf(app.model, i), tags };
+  if (!i.series || isDetached(app.model, i)) {
+    saveDraft(i, d, 'one');
+    return;
+  }
+  ui.dialog = {
+    text: `Сменить теги повтора «${i.title}»?`,
+    at,
+    buttons: [
+      { label: 'Только этот', run: () => saveDraft(i, d, 'one') },
+      { label: 'Этот и следующие', run: () => saveDraft(i, d, 'following') },
+    ],
+  };
+}

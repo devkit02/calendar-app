@@ -1,7 +1,7 @@
 <script lang="ts">
   // Tasks. On a computer: the lists on the left, the chosen list on the right (Today when none is chosen).
   // On the phone: the lists are the screen, a list opens as its own screen.
-  // Addresses: #/cats — the lists; #/cat?l=today — a smart list; #/cat?id=maintenance — a category.
+  // Addresses: #/cats — the lists; #/cat?l=today — a smart list; #/cat?id=maintenance — a category; #/cat?tag=диплом — a tag.
 
   import Header from '../components/Header.svelte';
   import TaskList from '../components/TaskList.svelte';
@@ -15,6 +15,7 @@
     const l = router.params.l as SmartId | undefined;
     if (l && SMART.some((s) => s.id === l)) return { smart: l };
     if (router.params.id) return { cat: router.params.id };
+    if (router.params.tag) return { tag: router.params.tag };
     return null;
   });
   const list = $derived<ListRef | null>(chosen ?? (ui.wide ? { smart: 'today' } : null));
