@@ -39,6 +39,9 @@
   --wco-left: 0px;
   --wco-right: 0px;
   --wco-h: 0px;
+  /* The week's bar drops below the window's buttons when they are on the right (Windows), so its own buttons reach the
+     right edge of the window. 0 without the overlay and with the window's buttons on the left (macOS). */
+  --wco-drop: min(var(--wco-h), var(--wco-right));
 
 
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

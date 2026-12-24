@@ -145,7 +145,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 12px calc(16px + var(--wco-right)) 12px max(16px, calc(var(--wco-left) - var(--rail) + 8px));
+    padding: max(12px, var(--wco-drop)) 16px calc(12px - min(4px, var(--wco-drop))) max(16px, calc(var(--wco-left) - var(--rail) + 8px));
     border-bottom: 1px solid var(--line);
   }
   .title {
