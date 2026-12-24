@@ -8,6 +8,11 @@
 // Where the pointer is comes from the elements under it: a day column carries data-day, an all-day cell
 // data-allday, a list data-list. The minute is the pointer's height within the column, on the column's scale
 // (data-ppm, scale.ts): hidden hours are thin bands.
+//
+// A block past midnight is two pieces: till 24:00 on its day and the tail from 0:00 on the next one. A press on
+// either gets the whole block in the minutes of that piece's column: the end after 1440, or the start before 0.
+// So stretching or moving one piece keeps the other, and the tail stretches by its bottom edge. The preview is
+// always on the block's own day, its end after 1440 when it goes past midnight.
 
 import { moveItem } from './actions';
 import type { Item } from './model';
@@ -15,7 +20,7 @@ import { NEW_MIN } from './day';
 import { ui } from './ui.svelte';
 import { askMove } from './menu';
 import { currentScale } from './scale';
-import { fromMin } from './time';
+import { addDays, fromMin } from './time';
 
 /** resize moves the end of a block, resize-start its start. */
 export type DragMode = 'move' | 'resize' | 'resize-start' | 'create' | 'place';
@@ -30,7 +35,8 @@ export interface Preview {
 export interface PressSpec {
   mode: DragMode;
   item?: Item;
-  /** The block's place in its day, minutes: for move and resize. */
+  /** The block in the minutes of the column pressed, for move and resize: past midnight, the end is after 1440
+   *  or (on the tail) the start before 0. */
   date?: string;
   start?: number;
   end?: number;
@@ -46,6 +52,17 @@ const HOLD_SLOP = 10;
 
 function snap(min: number): number {
   return Math.round(min / SNAP) * SNAP;
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+/** A time in the minutes of a column, on that column's day: one that begins before 0 is on the day before. */
+function onOwnDay(date: string, start: number, end: number): Preview {
+  return start < 0
+    ? { date: addDays(date, -1), start: start + 1440, end: end + 1440, allDay: false }
+    : { date, start, end, allDay: false };
 }
 
 interface Hit {
@@ -177,8 +194,9 @@ class Drag {
     const len = s.start !== undefined && s.end !== undefined ? Math.max(SNAP, s.end - s.start) : NEW_MIN;
     switch (s.mode) {
       case 'move': {
-        const start = Math.max(0, Math.min(1440 - SNAP, snap(hit.min - this.grab)));
-        this.preview = { date: hit.date, start, end: start + len, allDay: false };
+        // Past midnight either way, as long as a quarter of an hour stays in the column under the pointer.
+        const start = clamp(snap(hit.min - this.grab), SNAP - len, 1440 - SNAP);
+        this.preview = onOwnDay(hit.date, start, start + len);
         break;
       }
       case 'place': {
@@ -187,13 +205,19 @@ class Drag {
         break;
       }
       case 'resize-start': {
+        // The end stays, past midnight too; the start stays on the block's day, and the block shorter than a day.
         const end = s.end ?? 1440;
-        this.preview = { date: s.date ?? hit.date, start: Math.max(0, Math.min(end - SNAP, snap(hit.min))), end, allDay: false };
+        const start = clamp(snap(hit.min), Math.max(0, end - 1440 + SNAP), Math.min(end, 1440) - SNAP);
+        this.preview = onOwnDay(s.date ?? hit.date, start, end);
         break;
       }
       case 'resize': {
+        // The end within this column. The bottom of a block that goes on past midnight is at 24:00: held there,
+        // the end after midnight stays.
         const start = s.start ?? 0;
-        this.preview = { date: s.date ?? hit.date, start, end: Math.max(start + SNAP, Math.min(1440, snap(hit.min))), allDay: false };
+        const at = snap(hit.min);
+        const end = at >= 1440 && (s.end ?? 0) > 1440 ? s.end! : clamp(at, start + SNAP, Math.min(1440, start + 1440 - SNAP));
+        this.preview = onOwnDay(s.date ?? hit.date, start, end);
         break;
       }
       case 'create': {

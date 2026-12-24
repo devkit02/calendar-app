@@ -14,7 +14,7 @@
   import { colorOf } from '../lib/model';
   import { BAND, currentScale, fmtHour } from '../lib/scale';
   import { app } from '../lib/store.svelte';
-  import { fromMin, localDate, toMin } from '../lib/time';
+  import { addDays, fromMin, localDate, toMin } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
   import BlockView from './BlockView.svelte';
 
@@ -46,6 +46,15 @@
     return { ...g, top: scale.y(from), height: Math.max(scale.y(to) - scale.y(from), 15), color: colorOf(app.model, g.category) };
   });
   const previewColor = $derived(drag.active?.item ? colorOf(app.model, drag.active.item.category) : 'var(--accent)');
+
+  /** The piece of the drag preview in a day's column: past midnight, its head on its day and its tail on the next. */
+  function previewOn(date: string): { start: number; end: number } | null {
+    const p = drag.preview;
+    if (!p || p.allDay) return null;
+    if (p.date === date) return { start: p.start, end: Math.min(p.end, 1440) };
+    if (p.end > 1440 && addDays(p.date, 1) === date) return { start: 0, end: p.end - 1440 };
+    return null;
+  }
 
   let root = $state<HTMLElement>();
 
@@ -158,16 +167,19 @@
   </div>
   {#if showNow}<div class="now-all" style:top="{nowY}px" aria-hidden="true"></div>{/if}
   {#each days as d (d.date)}
+    {@const piece = previewOn(d.date)}
     <div class="col" class:today={d.date === nowDate} class:armed={!!ui.armed} data-day={d.date} data-flash={d.date} data-ppm={ppm} role="presentation" onpointerdown={(e) => down(e, d.date)}>
       {#each d.blocks as b (b.item.virtual ? `v${b.item.series}${b.item.occurrence}${b.fromPrev}` : b.item.id + b.fromPrev)}
         <BlockView block={b} {scale} {ppm} {scroller} />
       {/each}
-      {#if drag.preview && !drag.preview.allDay && drag.preview.date === d.date}
+      {#if piece && drag.preview}
         <div
           class="preview"
+          class:from-prev={piece.start === 0 && drag.preview.date !== d.date}
+          class:to-next={piece.end === 1440 && drag.preview.end > 1440}
           style:--c={previewColor}
-          style:top="{scale.y(drag.preview.start)}px"
-          style:height="{scale.y(Math.min(drag.preview.end, 1440)) - scale.y(drag.preview.start)}px">
+          style:top="{scale.y(piece.start)}px"
+          style:height="{scale.y(piece.end) - scale.y(piece.start)}px">
           {fromMin(drag.preview.start)}–{fromMin(drag.preview.end)}
         </div>
       {/if}
@@ -309,6 +321,14 @@
     font-size: 12px;
     font-weight: 650;
     pointer-events: none;
+  }
+  .preview.from-prev {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  .preview.to-next {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
   }
   .new-ghost {
     position: absolute;

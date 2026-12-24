@@ -5,12 +5,13 @@
   // itself once it is over. Where blocks overlap, the place comes from layout in day.ts. Text that doesn't fit is cut
   // off without an ellipsis: the dots would take the room of letters.
 
-  import { hasEnded, isDetached, setStatus, upcomingRepeat } from '../lib/actions';
+  import { blockMinutes, hasEnded, isDetached, setStatus, upcomingRepeat } from '../lib/actions';
   import { HEADER_PX, MIN_SPAN, type Block } from '../lib/day';
   import type { Scale } from '../lib/scale';
   import { drag } from '../lib/drag.svelte';
   import { colorOf, itemKey } from '../lib/model';
   import { app } from '../lib/store.svelte';
+  import { addDays, toMin } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
@@ -46,9 +47,9 @@
 
   function down(e: PointerEvent) {
     if ((e.target as HTMLElement).closest('.mark')) return;
-    // A meeting of the work calendar and the tail of yesterday's block are only opened.
+    // A meeting of the work calendar is only opened.
     const el = e.currentTarget as HTMLElement;
-    if (block.fromPrev || item.work) {
+    if (item.work) {
       drag.press(e, { mode: 'move', onTap: () => ui.openItem(item, el) });
       return;
     }
@@ -57,12 +58,16 @@
     const bottom = e.clientY > r.bottom - zone;
     // Not the top of the tail of yesterday's block: its start is yesterday.
     const top = !bottom && !block.fromPrev && e.clientY < r.top + zone;
+    // The whole block in the minutes of this column: a block past midnight ends after 1440 here, and its tail on
+    // the next day begins before 0. So stretching one piece keeps the other.
+    const len = item.end ? blockMinutes(item.start, item.end) : 0;
+    const start = block.fromPrev ? toMin(item.start) - 1440 : block.start;
     drag.press(e, {
       mode: bottom ? 'resize' : top ? 'resize-start' : 'move',
       item,
-      date: item.date,
-      start: block.start,
-      end: block.end,
+      date: block.fromPrev ? addDays(item.date, 1) : item.date,
+      start,
+      end: start + len,
       scroller,
       onTap: () => ui.openItem(item, el),
     });
@@ -153,8 +158,8 @@
     cursor: ns-resize;
   }
   .block.work::before,
-  .block.from-prev::before,
-  .block.from-prev::after {
+  .block.work::after,
+  .block.from-prev::before {
     display: none;
   }
   .block::after {
