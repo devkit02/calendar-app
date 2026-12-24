@@ -120,7 +120,8 @@
   <div class="head">
     {#if repeat}
       <span class="loop" role="img" aria-label="Повтор"><Icon name="loop" size={compact ? 10 : 11} stroke={2.6} /></span>
-    {:else if !block.fromPrev && !item.work}
+    {:else if !item.work}
+      <!-- On both pieces of a block past midnight: the night one is marked without looking for the evening one. -->
       <button class="mark" aria-label={item.status === 'done' ? 'Снять отметку' : 'Отметить сделанным'} onclick={mark}>
         {#if item.status === 'done'}<Icon name="check" size={compact ? 8 : 9} stroke={3.4} />{/if}
       </button>
