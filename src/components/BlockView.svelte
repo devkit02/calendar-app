@@ -7,6 +7,7 @@
   // doctor at 10:00 in a block with the road there) is a line across it at that time, with the time at its right end.
 
   import { blockMinutes, hasEnded, isDetached, setStatus, upcomingRepeat } from '../lib/actions';
+  import type { DragMode } from '../lib/drag.svelte';
   import { HEADER_PX, MIN_SPAN, type Block } from '../lib/day';
   import type { Scale } from '../lib/scale';
   import { drag } from '../lib/drag.svelte';
@@ -17,6 +18,8 @@
   import Icon from './Icon.svelte';
 
   const INDENT = 12;
+  /** How far past the block its edges stretch it on a computer, px: over the empty column only. */
+  const GRIP_OUT = 4;
 
   /** Heights of a title line and of the time line, px: 13 and 11.5 px type at line-height 1.2. */
   const TITLE_LINE = 15.6;
@@ -78,20 +81,26 @@
     return at === undefined ? null : scale.y(at) - top;
   });
   const dragged = $derived(!!drag.active?.item && itemKey(drag.active.item) === itemKey(item));
+  const z = $derived(2 + block.depth * 10 + block.slot);
+  /** The height drawn: a gap of 2 px to the next block, of 1 px under a short one. */
+  const drawn = $derived(height - (compact ? 1 : 2));
+  // On a computer the edges also reach a few px past the block, where the column is empty: a block of a quarter of an
+  // hour is 12 px tall, too little to share between moving and stretching.
+  const grips = $derived(ui.wide && !item.work && !tiny);
+  let el = $state<HTMLElement>();
 
-  function down(e: PointerEvent) {
-    if ((e.target as HTMLElement).closest('.mark')) return;
+  function down(e: PointerEvent, force?: DragMode) {
+    if (!el || (e.target as HTMLElement).closest('.mark')) return;
     // A meeting of the work calendar is only opened.
-    const el = e.currentTarget as HTMLElement;
     if (item.work) {
-      drag.press(e, { mode: 'move', onTap: () => ui.openItem(item, el) });
+      drag.press(e, { mode: 'move', onTap: () => el && ui.openItem(item, el) });
       return;
     }
     const r = el.getBoundingClientRect();
     const zone = e.pointerType === 'mouse' ? edgeOf(7, 6) : edgeOf(14, 12);
-    const bottom = e.clientY > r.bottom - zone;
+    const bottom = force ? force === 'resize' : e.clientY > r.bottom - zone;
     // Not the top of the tail of yesterday's block: its start is yesterday.
-    const top = !bottom && !block.fromPrev && e.clientY < r.top + zone;
+    const top = force ? force === 'resize-start' : !bottom && !block.fromPrev && e.clientY < r.top + zone;
     // The whole block in the minutes of this column: a block past midnight ends after 1440 here, and its tail on
     // the next day begins before 0. So stretching one piece keeps the other.
     const len = item.end ? blockMinutes(item.start, item.end) : 0;
@@ -103,7 +112,7 @@
       start,
       end: start + len,
       scroller,
-      onTap: () => ui.openItem(item, el),
+      onTap: () => el && ui.openItem(item, el),
     });
   }
 
@@ -127,6 +136,7 @@
 
 <div
   class="block"
+  bind:this={el}
   data-key={itemKey(item)}
   class:done={item.status === 'done'}
   class:faded
@@ -141,11 +151,11 @@
   class:to-next={block.toNext}
   style:--c={tint}
   style:top="{top}px"
-  style:height="{height - (compact ? 1 : 2)}px"
+  style:height="{drawn}px"
   style:left
   style:width
   style:padding-right={clear}
-  style:z-index={2 + block.depth * 10 + block.slot}
+  style:z-index={z}
   style:--edge="{edgeOf(7, 6)}px"
   style:--lines={lines}
   role="button"
@@ -173,6 +183,14 @@
     <span class="at" style:top="{atY}px" title="Точно в {item.at}">{#if !compact}<span class="at-time">{item.at}</span>{/if}</span>
   {/if}
 </div>
+{#if grips}
+  {#if !block.fromPrev}
+    <div class="grip" role="presentation" style:top="{top - GRIP_OUT}px" style:height="{GRIP_OUT}px" style:left style:width
+      onpointerdown={(e) => down(e, 'resize-start')}></div>
+  {/if}
+  <div class="grip" role="presentation" style:top="{top + drawn}px" style:height="{GRIP_OUT}px" style:left style:width
+    onpointerdown={(e) => down(e, 'resize')}></div>
+{/if}
 
 <style>
   .block {
@@ -188,28 +206,32 @@
     touch-action: pan-y;
     -webkit-touch-callout: none;
   }
-  /* The top and bottom edges stretch the block: the cursor shows where (--edge, a quarter of a short block). */
-  .block::before {
+  /* The top and bottom edges stretch the block: the cursor shows where (--edge, a quarter of a short block). The text
+     over them lets the pointer through (only the circle takes it), so the cursor shows on the text too. */
+  .block::before,
+  .block::after {
     content: '';
     position: absolute;
     left: 0;
     right: 0;
-    top: 0;
     height: var(--edge, 6px);
     cursor: ns-resize;
+  }
+  .block::before {
+    top: 0;
+  }
+  .block::after {
+    bottom: 0;
   }
   .block.work::before,
   .block.work::after,
   .block.from-prev::before {
     display: none;
   }
-  .block::after {
-    content: '';
+  /* The edges past the block: under every block, so only over the empty column. */
+  .grip {
     position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: var(--edge, 6px);
+    z-index: 1;
     cursor: ns-resize;
   }
   .block.tiny > * {
@@ -294,6 +316,7 @@
   .block > .time {
     position: relative;
     z-index: 1;
+    pointer-events: none;
   }
   .head {
     flex: 1;
@@ -370,6 +393,7 @@
     color: color-mix(in srgb, var(--c) 70%, var(--text));
   }
   .mark {
+    pointer-events: auto;
     border-radius: 50%;
     border: 1.5px solid color-mix(in srgb, var(--c) 70%, var(--text));
     display: grid;
