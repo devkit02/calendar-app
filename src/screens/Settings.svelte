@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
+  import { disablePush, enablePush, prepare, pushState, pushStatus, testPush, type PushState, type PushStatus } from '../lib/push';
   import { app } from '../lib/store.svelte';
   import { loadTheme, saveTheme, type Theme } from '../lib/theme';
 
@@ -42,6 +44,52 @@
       : 'Стереть копию на устройстве и скачать данные заново?';
     if (confirm(msg)) await app.resetLocal();
   }
+
+  // Notifications on this device (push.ts).
+  let push = $state<PushState | null>(null);
+  let pushBusy = $state(false);
+  let pushMsg = $state('');
+  let pushInfo = $state<PushStatus | null>(null);
+  let prepared: Awaited<ReturnType<typeof prepare>> = null;
+  const PUSH_LABEL: Record<PushState, string> = {
+    'no-server': 'не настроены',
+    unsupported: 'не поддерживаются',
+    install: 'недоступны',
+    denied: 'запрещены',
+    off: 'выключены',
+    on: 'включены',
+  };
+  const iphone = /iPhone|iPad/.test(navigator.userAgent);
+
+  async function refreshPush() {
+    push = await pushState();
+    if (push === 'off' && app.configured) prepared = await prepare().catch(() => null);
+    pushInfo = push === 'on' && app.configured ? await pushStatus().catch(() => null) : null;
+  }
+  onMount(() => void refreshPush());
+
+  async function pushAction(f: () => Promise<void>, done: string) {
+    pushBusy = true;
+    pushMsg = '';
+    try {
+      await f();
+      pushMsg = done;
+    } catch (e) {
+      pushMsg = (e as Error).message;
+    }
+    pushBusy = false;
+    await refreshPush();
+  }
+
+  // In the tap itself: iOS asks for the permission only then.
+  function enable() {
+    const p = prepared;
+    if (!p) pushMsg = 'Сервер уведомлений не отвечает';
+    else void pushAction(() => enablePush(p), 'Уведомления включены');
+  }
+
+  const fmtAt = (ms: number) =>
+    new Date(ms).toLocaleString('ru', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   const lastSync = $derived(app.lastSync ? new Date(app.lastSync).toLocaleString('ru', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
   const version = __APP_VERSION__;
@@ -125,6 +173,44 @@
     </div>
   {/if}
 
+  {#if push}
+    <div class="section-title">Уведомления</div>
+    <div class="card group">
+      <div class="kv"><span>На этом устройстве</span><span class="muted">{PUSH_LABEL[push]}</span></div>
+      {#if push === 'off'}
+        <div class="item">
+          <button class="btn primary wide" onclick={enable} disabled={pushBusy || !app.configured}>Включить уведомления</button>
+        </div>
+      {:else if push === 'on'}
+        {#if pushInfo}
+          <div class="kv"><span>Устройства</span><span class="muted">{pushInfo.devices.map((x) => x.name).join(', ') || '—'}</span></div>
+          {#each pushInfo.next.slice(0, 3) as r, k (k)}
+            <div class="kv op"><span class="msg">{r.title}</span><span class="muted">{fmtAt(r.at)}</span></div>
+          {/each}
+        {/if}
+        <div class="item pair">
+          <button class="btn wide" onclick={() => pushAction(testPush, 'Отправлено: уведомление придёт через пару секунд')} disabled={pushBusy}
+            >Проверить</button>
+          <button class="btn wide" onclick={() => pushAction(disablePush, 'Уведомления выключены')} disabled={pushBusy}>Выключить</button>
+        </div>
+      {/if}
+    </div>
+    <p class="note muted">
+      {#if pushMsg}{pushMsg}. {/if}
+      {#if push === 'no-server'}
+        Сервер уведомлений ещё не выложен: в репозитории calendar-app нет секретов Cloudflare.
+      {:else if push === 'install'}
+        На iPhone уведомления работают только в приложении с экрана «Домой»: Поделиться → На экран «Домой».
+      {:else if push === 'unsupported'}
+        Этот браузер не умеет принимать уведомления.
+      {:else if push === 'denied'}
+        {iphone ? 'Разреши их: Настройки iPhone → Уведомления → calendar-app.' : 'Разреши их в настройках сайта в браузере.'}
+      {:else}
+        Напоминания приходят, даже когда приложение закрыто. Ставятся в карточке записи: «когда» → «Напоминание».
+      {/if}
+    </p>
+  {/if}
+
   <div class="section-title">Тема</div>
   <div class="card group">
     <div class="item">
@@ -172,6 +258,10 @@
   }
   .group {
     overflow: hidden;
+  }
+  .pair {
+    display: flex;
+    gap: 8px;
   }
   .item {
     display: block;

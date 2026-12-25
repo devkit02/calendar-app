@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { useRegisterSW } from 'virtual:pwa-register/svelte';
   import CategorySheet from './components/CategorySheet.svelte';
   import TagSheet from './components/TagSheet.svelte';
@@ -9,7 +9,9 @@
   import ItemCard from './components/ItemCard.svelte';
   import Rail from './components/Rail.svelte';
   import TabBar from './components/TabBar.svelte';
+  import { itemsOn } from './lib/day';
   import { drag } from './lib/drag.svelte';
+  import { itemKey } from './lib/model';
   import { trackViewport } from './lib/keyboard';
   import { router } from './lib/router.svelte';
   import { app } from './lib/store.svelte';
@@ -30,7 +32,32 @@
 
   onMount(() => {
     app.init();
-    return trackViewport();
+    // A tap on a reminder while the app is open (public/push-sw.js): go to its item.
+    const fromWorker = (e: MessageEvent) => {
+      if (e.data?.type === 'open' && typeof e.data.url === 'string') location.href = e.data.url;
+    };
+    navigator.serviceWorker?.addEventListener('message', fromWorker);
+    const stop = trackViewport();
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', fromWorker);
+      stop();
+    };
+  });
+
+  // A reminder opens its item: #/?d=2026-12-25&open=<key> shows the day and the item's card in it. An item the copy on
+  // the device doesn't have yet is waited for till the first sync since the start.
+  const started = Date.now();
+  $effect(() => {
+    const key = router.params.open;
+    const date = router.params.d ?? '';
+    if (!key || router.path !== '/' || !app.ready) return;
+    const item = itemsOn(app.model, date).find((i) => itemKey(i) === key) ?? app.model.byId.get(key);
+    if (!item && app.configured && !app.error && (app.lastSync ?? 0) < started) return;
+    router.replace('/', { d: date });
+    if (!item) return;
+    void tick().then(() =>
+      requestAnimationFrame(() => ui.openItem(item, document.querySelector(`[data-key="${CSS.escape(key)}"]`))),
+    );
   });
 
   $effect(() => {

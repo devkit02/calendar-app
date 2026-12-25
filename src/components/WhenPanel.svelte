@@ -1,12 +1,23 @@
 <script lang="ts">
   // When an item is, in its card: a month of days, the time or the whole day, and folded rows for the repeat, the
-  // exact moment inside the block and the deadline. A change shows in the day at once; it is saved when the card
+  // exact moment inside the block, the reminders and the deadline. A change shows in the day at once; it is saved when the card
   // closes. There is no button to confirm: a click outside the panel closes it.
   //
   // A time is picked from a list every 15 minutes that opens under its field; the end's list says the length. On a
   // computer the field also takes a typed time: «930», «21.15», «9».
 
   import { blockMinutes, type Draft } from '../lib/actions';
+  import {
+    ALLDAY_PRESETS,
+    convertRemind,
+    leadText,
+    MAX_LEAD_DAYS,
+    remindLabel,
+    reminders,
+    remindSummary,
+    sortRemind,
+    TIMED_PRESETS,
+  } from '../lib/remind';
   import { NEW_MIN } from '../lib/day';
   import type { Item, Series } from '../lib/model';
   import { describeRule, type Freq, type Rule } from '../lib/rrule';
@@ -23,7 +34,7 @@
   /** The time field whose list is open. */
   let list = $state<'start' | 'end' | null>(null);
   /** The unfolded row. */
-  let fold = $state<'repeat' | 'at' | 'deadline' | null>(null);
+  let fold = $state<'repeat' | 'at' | 'remind' | 'deadline' | null>(null);
   /** The repeat is set by its interval and weekdays, not by a ready choice. */
   let customRule = $state(false);
 
@@ -69,6 +80,7 @@
     if (!v) {
       d.date = '';
       d.rule = null;
+      d.remind = '';
       return;
     }
     if (!d.date) d.allDay = true;
@@ -76,6 +88,7 @@
   }
 
   function setAllDay(v: boolean) {
+    if (v !== d.allDay) d.remind = convertRemind(d.remind, v);
     d.allDay = v;
     list = null;
     if (!v && !d.start) {
@@ -128,7 +141,29 @@
     d.rule.byday = has ? days.filter((x) => x !== i) : [...days, i].sort((a, b) => a - b);
   }
 
-  function unfold(f: 'repeat' | 'at' | 'deadline') {
+  // Reminders: ready ones by the kind of item, and any other the item has; several at once.
+  const remindList = $derived(reminders(d.remind));
+  const remindOpts = $derived(sortRemind([...new Set([...(d.allDay ? ALLDAY_PRESETS : TIMED_PRESETS), ...remindList])]));
+  /** The form for a reminder of one's own. */
+  let custom = $state<{ n: number; unit: 'm' | 'h' | 'd'; time: string } | null>(null);
+  const DAY_TIMES = Array.from({ length: 48 }, (_, k) => fromMin(k * 30));
+
+  function toggleRemind(v: string) {
+    d.remind = sortRemind(remindList.includes(v) ? remindList.filter((x) => x !== v) : [...remindList, v]).join(';');
+  }
+
+  function addCustom() {
+    if (!custom) return;
+    const n = Math.max(0, Math.round(custom.n));
+    const v = d.allDay
+      ? `${Math.min(n, MAX_LEAD_DAYS) ? `${Math.min(n, MAX_LEAD_DAYS)}d ` : ''}${custom.time}`
+      : leadText(Math.min(n * (custom.unit === 'd' ? 1440 : custom.unit === 'h' ? 60 : 1), MAX_LEAD_DAYS * 1440));
+    if (!remindList.includes(v)) d.remind = sortRemind([...remindList, v]).join(';');
+    custom = null;
+  }
+
+  function unfold(f: 'repeat' | 'at' | 'remind' | 'deadline') {
+    custom = null;
     fold = fold === f ? null : f;
     list = null;
   }
@@ -252,6 +287,45 @@
             {#if d.at}<button class="link" onclick={() => ((d.at = ''), (fold = null))}>Убрать</button>{/if}
           </div>
         {/if}
+      {/if}
+    {/if}
+
+    {#if d.date}
+      <button class="fold" class:open={fold === 'remind'} onclick={() => unfold('remind')}>
+        <Icon name="bell" size={16} /><span class="k">Напоминание</span><span class="val" class:set={!!remindList.length}
+          >{remindSummary(d.remind, d.allDay) || 'Нет'}</span
+        ><span class="chev"><Icon name="down" size={14} /></span>
+      </button>
+      {#if fold === 'remind'}
+        <div class="inner">
+          {#each remindOpts as v (v)}
+            <button class="opt" class:on={remindList.includes(v)} onclick={() => toggleRemind(v)}>
+              <span>{remindLabel(v, d.allDay)}</span>{#if remindList.includes(v)}<Icon name="check" size={15} stroke={2.6} />{/if}
+            </button>
+          {/each}
+          {#if custom}
+            <div class="r custom">
+              <span class="k">За</span>
+              <input class="tf num" type="number" min="0" max={d.allDay ? MAX_LEAD_DAYS : 999} bind:value={custom.n} aria-label="Сколько" />
+              {#if d.allDay}
+                <span class="unit">дн. в</span>
+                <select bind:value={custom.time} aria-label="Во сколько">
+                  {#each DAY_TIMES as t (t)}<option value={t}>{t}</option>{/each}
+                </select>
+              {:else}
+                <select bind:value={custom.unit} aria-label="Единица">
+                  <option value="m">мин</option>
+                  <option value="h">ч</option>
+                  <option value="d">дн.</option>
+                </select>
+              {/if}
+              <button class="add" onclick={addCustom} aria-label="Добавить" title="Добавить"><Icon name="plus" size={18} stroke={2.4} /></button>
+            </div>
+          {:else}
+            <button class="opt" onclick={() => (custom = { n: d.allDay ? 3 : 10, unit: 'm', time: '09:00' })}><span>Другое…</span></button>
+          {/if}
+          <p class="explain">Приходят уведомлением на устройства, где они включены в настройках.</p>
+        </div>
       {/if}
     {/if}
 
@@ -399,6 +473,36 @@
     color: var(--text-2);
     font-size: 12.5px;
     line-height: 1.35;
+  }
+  .custom .k {
+    flex: none;
+  }
+  .custom .tf.num {
+    width: 52px;
+    padding: 0 4px;
+    cursor: text;
+  }
+  .unit {
+    color: var(--text-2);
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .r.custom select {
+    flex: none;
+    min-width: 80px;
+  }
+  .add {
+    display: grid;
+    place-items: center;
+    flex: none;
+    margin-left: auto;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
   }
   .link {
     align-self: flex-start;

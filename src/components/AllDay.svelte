@@ -57,6 +57,7 @@
     {@const span = i.days > 1 ? `${daysBetween(i.date, date) + 1}/${i.days}` : ''}
     <div
       class="chip"
+      data-key={itemKey(i)}
       class:done={i.status === 'done'}
       class:faded={i.status === 'done' || (!!i.work && addDays(i.date, i.days) <= app.today)}
       class:tentative={i.work === 'maybe' || i.work === 'invited'}

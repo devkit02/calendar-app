@@ -127,6 +127,7 @@
 
 <div
   class="block"
+  data-key={itemKey(item)}
   class:done={item.status === 'done'}
   class:faded
   class:work={!!item.work}

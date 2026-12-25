@@ -32,6 +32,7 @@
   import { askDelete } from '../lib/menu';
   import { parentCandidates } from '../lib/lists';
   import { categoryName, colorOf, INBOX, itemKey, type Item } from '../lib/model';
+  import { remindSummary } from '../lib/remind';
   import { app } from '../lib/store.svelte';
   import { addDays, deviceTz, fmtRelDay, fmtShort } from '../lib/time';
   import { ui, type Rect } from '../lib/ui.svelte';
@@ -437,7 +438,10 @@
         <span class="when static"><Icon name="calendar" size={16} />{when}</span>
       {:else}
         <button class="when" class:on={panel === 'time'} onclick={(e) => open('time', e)}>
-          <Icon name="calendar" size={16} />{when}{#if d.rule}<Icon name="loop" size={14} stroke={2.4} />{/if}
+          <Icon name="calendar" size={16} />{when}{#if d.rule}<Icon name="loop" size={14} stroke={2.4} />{/if}{#if d.date && d.remind}<span
+              class="bell"
+              title={remindSummary(d.remind, d.allDay)}><Icon name="bell" size={14} stroke={2.2} /></span
+            >{/if}
         </button>
       {/if}
       {#if d.deadline && !work}
@@ -634,6 +638,10 @@
   }
   .when.static {
     color: var(--text-2);
+  }
+  .bell {
+    display: grid;
+    margin-left: -3px;
   }
   .when:not(.static):hover,
   .when.on {

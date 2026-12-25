@@ -1,0 +1,17 @@
+# The push server of calendar-app (src/index.ts). The deploy workflow fills in the KV namespace (setup.mjs) and puts
+# the secret DATA_TOKEN: a GitHub token that may read the data repo.
+name = "calendar-push"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "KV"
+id = "KV_ID"
+
+[vars]
+REPO = "devkit02/calendar-data"
+APP_URL = "https://devkit02.github.io/calendar-app/"
