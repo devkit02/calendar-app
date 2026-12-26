@@ -8,6 +8,15 @@ workers_dev = true
 [triggers]
 crons = ["* * * * *"]
 
+# The clock: one instance with its own storage that plans and sends (SQLite storage, on the free plan).
+[[durable_objects.bindings]]
+name = "CLOCK"
+class_name = "Clock"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Clock"]
+
 [[kv_namespaces]]
 binding = "KV"
 id = "KV_ID"

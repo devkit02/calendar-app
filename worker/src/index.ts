@@ -1,19 +1,25 @@
 // The push server of calendar-app: a Cloudflare Worker on the free plan.
 //
-// Every minute (cron) it sends the reminders that are due by its plan, then looks at the head commit of the data;
-// when the data changed, or the plan runs short, it makes a new plan (schedule.ts) and sends what the new plan has
-// for this minute too. The plan lives in memory and, for a fresh instance, in KV.
+// Every minute (cron) the clock (a Durable Object: one instance, its own storage, so every minute sees what the
+// previous ones did) looks at the head commit of the data; when the data changed, or the plan runs short, it makes a
+// new plan (schedule.ts). Then it sends the reminders of the plan that are due and not sent yet: due this minute, or
+// up to 10 minutes ago — a minute missed, or a reminder saved a moment after its time. What is sent is kept for a
+// while, so nothing goes out twice. Cloudflare may run the cron in several instances of the worker at once; with the
+// state in each instance's memory, an instance that slept caught up on what another had already sent.
 //
 // The app asks it over HTTP, with its own GitHub token: the server checks that the token may write the data repo,
 // and forgets it. GET /key — the public key to subscribe with; POST /subscribe, /unsubscribe, /test; GET /status.
 //
 // Settings (wrangler.toml): REPO, APP_URL; the secret DATA_TOKEN — a GitHub token that may read the data.
+// KV keeps the VAPID keys and the devices; the clock keeps the plan, what was sent, and when it last warned.
 
+import { DurableObject } from 'cloudflare:workers';
 import { b64url, newVapid, send, type SendResult, type Subscription, type Vapid } from './push';
 import { GitHubError, makePlan, Repo, warmUp, type Plan, type Reminder } from './schedule';
 
 interface Env {
   KV: KVNamespace;
+  CLOCK: DurableObjectNamespace<Clock>;
   DATA_TOKEN: string;
   REPO: string;
   APP_URL: string;
@@ -29,8 +35,9 @@ interface Device {
 
 warmUp();
 
-let plan: Plan | null = null;
-let lastRun = 0;
+/** How late a reminder may still go out, ms. */
+const LATE = 10 * 60_000;
+
 let vapidKeys: Vapid | null = null;
 const trusted = new Map<string, number>();
 
@@ -72,52 +79,62 @@ async function broadcast(env: Env, messages: unknown[]): Promise<void> {
 
 const id = (r: Reminder) => `${r.tag}@${r.at}`;
 
-function due(p: Plan | null, since: number, minute: number, sent: Set<string>): Reminder[] {
-  const out = (p?.list ?? []).filter((r) => r.at > since && r.at <= minute && !sent.has(id(r)));
-  for (const r of out) sent.add(id(r));
-  return out;
-}
-
-/** Once a day at most: the server can't read the data, so reminders have stopped. */
-async function warnToken(env: Env, now: number): Promise<void> {
-  const last = Number((await env.KV.get('warned')) ?? 0);
-  if (now - last < 24 * 3600_000) return;
-  await env.KV.put('warned', String(now));
-  await broadcast(env, [
-    {
-      title: 'Напоминания остановились',
-      body: 'Сервер уведомлений не может прочитать данные календаря: токен DATA_TOKEN истёк или отозван. Замени его в секретах репозитория calendar-app.',
-      tag: 'token',
-      url: env.APP_URL,
-    },
-  ]);
-}
-
-async function tick(env: Env, scheduledTime: number): Promise<void> {
-  const minute = Math.floor(scheduledTime / 60_000) * 60_000;
-  // What was missed since the last run of this instance, up to 10 minutes; a fresh instance takes this minute.
-  const since = lastRun && minute - lastRun <= 10 * 60_000 ? lastRun : minute - 60_000;
-  plan ??= await env.KV.get<Plan>('plan', 'json');
-  const sent = new Set<string>();
-  await broadcast(env, due(plan, since, minute, sent).map((r) => messageOf(r, env)));
-  try {
-    const repo = new Repo(env.REPO, env.DATA_TOKEN, env.GITHUB_API);
-    const sha = await repo.head();
-    if (!plan || plan.sha !== sha || plan.to - minute < 2 * 3600_000) {
-      const before = new Set((plan?.list ?? []).map(id));
-      plan = await makePlan(repo, sha, minute);
-      await env.KV.put('plan', JSON.stringify(plan));
-      // Due now, and up to 10 minutes late a reminder that the new data brought: set for a moment just gone.
-      const late = plan.list.filter((r) => r.at > minute - 10 * 60_000 && r.at <= since && !before.has(id(r)));
-      await broadcast(env, [...late, ...due(plan, since, minute, sent)].map((r) => messageOf(r, env)));
+/** The one clock of the server: it plans and sends. */
+export class Clock extends DurableObject<Env> {
+  async tick(scheduledTime: number): Promise<void> {
+    const env = this.env;
+    const store = this.ctx.storage;
+    const minute = Math.floor(scheduledTime / 60_000) * 60_000;
+    let plan = (await store.get<Plan>('plan')) ?? null;
+    try {
+      const repo = new Repo(env.REPO, env.DATA_TOKEN, env.GITHUB_API);
+      const sha = await repo.head();
+      if (!plan || plan.sha !== sha || plan.to - minute < 2 * 3600_000) {
+        plan = await makePlan(repo, sha, minute);
+        await store.put('plan', plan);
+      }
+    } catch (e) {
+      // Without the data the old plan still holds: its reminders go out.
+      if (e instanceof GitHubError && (e.status === 401 || e.status === 403 || e.status === 404)) await this.warnToken(minute);
+      else console.log('plan failed', (e as Error).stack);
     }
-  } catch (e) {
-    if (e instanceof GitHubError && (e.status === 401 || e.status === 403 || e.status === 404)) await warnToken(env, minute);
-    else throw e;
-  } finally {
-    lastRun = minute;
+    const sent = (await store.get<Record<string, number>>('sent')) ?? {};
+    const due = (plan?.list ?? []).filter((r) => r.at > minute - LATE && r.at <= minute && !(id(r) in sent));
+    if (due.length) {
+      await broadcast(env, due.map((r) => messageOf(r, env)));
+      for (const r of due) sent[id(r)] = r.at;
+    }
+    let pruned = false;
+    for (const [k, at] of Object.entries(sent)) {
+      if (at <= minute - LATE) {
+        delete sent[k];
+        pruned = true;
+      }
+    }
+    if (due.length || pruned) await store.put('sent', sent);
+  }
+
+  async plan(): Promise<Plan | null> {
+    return (await this.ctx.storage.get<Plan>('plan')) ?? null;
+  }
+
+  /** Once a day at most: the server can't read the data, so reminders have stopped. */
+  private async warnToken(now: number): Promise<void> {
+    const last = (await this.ctx.storage.get<number>('warned')) ?? 0;
+    if (now - last < 24 * 3600_000) return;
+    await this.ctx.storage.put('warned', now);
+    await broadcast(this.env, [
+      {
+        title: 'Напоминания остановились',
+        body: 'Сервер уведомлений не может прочитать данные календаря: токен DATA_TOKEN истёк или отозван. Замени его в секретах репозитория calendar-app.',
+        tag: 'token',
+        url: this.env.APP_URL,
+      },
+    ]);
   }
 }
+
+const clock = (env: Env) => env.CLOCK.get(env.CLOCK.idFromName('main'));
 
 async function sha256(s: string): Promise<string> {
   return b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
@@ -174,7 +191,7 @@ async function handle(req: Request, env: Env, cors: Record<string, string>): Pro
     return r === 'ok' ? json({ ok: true }) : json({ error: r === 'gone' ? 'Подписка устарела: выключи и включи уведомления' : 'Сервис уведомлений не принял сообщение' }, 502);
   }
   // /status
-  const p = plan ?? (await env.KV.get<Plan>('plan', 'json'));
+  const p = await clock(env).plan();
   return json({
     devices: list.map((d) => ({ name: d.name, added: d.added })),
     sha: p?.sha ?? null,
@@ -202,6 +219,6 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(tick(env, controller.scheduledTime));
+    ctx.waitUntil(clock(env).tick(controller.scheduledTime));
   },
 } satisfies ExportedHandler<Env>;
