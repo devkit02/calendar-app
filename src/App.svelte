@@ -229,7 +229,8 @@
     position: fixed;
     left: 16px;
     right: 16px;
-    top: calc(var(--safe-top) + 8px);
+    /* Under the window's title bar in the installed app on a computer. */
+    top: calc(var(--safe-top) + var(--wco-h) + 8px);
     z-index: 70;
     max-width: 480px;
     margin: 0 auto;

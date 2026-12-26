@@ -305,7 +305,15 @@ textarea {
     -webkit-app-region: drag;
     app-region: drag;
   }
-  .titlebar :is(button, a, input, select, textarea, [role='button']) {
+  .titlebar :is(button, a, input, select, textarea, [role='button'], [role='dialog']) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+  /* What floats over the bars — the «Есть новая версия» prompt, cards, menus, dialogs, the toast — takes its own
+     clicks. Without this the window takes every click over a bar to move itself, even through an element on top, and
+     a button there does nothing. */
+  .shell > :not(main),
+  .shell > :not(main) * {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
