@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Header from '../components/Header.svelte';
   import Icon from '../components/Icon.svelte';
+  import { hidesKeyboardBar, isIos, setHideKeyboardBar } from '../lib/keyboard';
   import { disablePush, enablePush, prepare, pushState, pushStatus, testPush, type PushState, type PushStatus } from '../lib/push';
   import { app } from '../lib/store.svelte';
   import { loadTheme, saveTheme, type Theme } from '../lib/theme';
@@ -20,6 +21,13 @@
   function setTheme(t: Theme) {
     theme = t;
     saveTheme(t);
+  }
+
+  // The bar with ↑ ↓ ✓ over the iPhone keyboard: an experiment (keyboard.ts).
+  let hideBar = $state(hidesKeyboardBar());
+  function toggleBar() {
+    hideBar = !hideBar;
+    setHideKeyboardBar(hideBar);
   }
 
   const dirty = $derived(
@@ -223,6 +231,20 @@
   </div>
   <p class="note muted">«Как в системе» переключается вместе с телефоном или компьютером. Выбор хранится на этом устройстве.</p>
 
+  {#if isIos}
+    <div class="section-title">Клавиатура</div>
+    <div class="card group">
+      <button class="kv switch-row" role="switch" aria-checked={hideBar} onclick={toggleBar}>
+        <span>Скрывать панель над клавиатурой</span>
+        <span class="switch" class:on={hideBar}></span>
+      </button>
+    </div>
+    <p class="note muted">
+      Эксперимент: убирает полосу ↑ ↓ ✓ над клавиатурой iPhone. Safari не даёт сайтам её выключать, поэтому это обходной приём, и на
+      каких-то версиях iOS он может не сработать. Если клавиатура перестала появляться или мигает — выключи.
+    </p>
+  {/if}
+
   <div class="section-title">Данные на устройстве</div>
   <div class="card group">
     <div class="item">
@@ -237,6 +259,38 @@
   .seg {
     display: flex;
     gap: 6px;
+  }
+  .switch-row {
+    width: 100%;
+    color: var(--text);
+    text-align: left;
+  }
+  .switch {
+    position: relative;
+    flex: none;
+    width: 51px;
+    height: 31px;
+    border-radius: 16px;
+    background: var(--surface-3);
+    transition: background 0.2s ease;
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    transition: transform 0.2s ease;
+  }
+  .switch.on {
+    background: var(--accent);
+  }
+  .switch.on::after {
+    transform: translateX(20px);
   }
   .seg button {
     flex: 1;
