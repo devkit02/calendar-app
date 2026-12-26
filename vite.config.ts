@@ -36,8 +36,8 @@ export default defineConfig({
         display_override: ['window-controls-overlay'],
         start_url: '/calendar-app/',
         scope: '/calendar-app/',
-        background_color: '#f2f2f7',
-        theme_color: '#f2f2f7',
+        background_color: '#f6f5f2',
+        theme_color: '#f6f5f2',
         icons: [
           { src: 'pwa-64x64.png', sizes: '64x64', type: 'image/png' },
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
@@ -46,7 +46,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
         navigateFallback: 'index.html',
         // Showing reminders and opening them: public/push-sw.js.
         importScripts: ['push-sw.js'],

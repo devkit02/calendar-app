@@ -87,6 +87,7 @@
       {#if parent}<span class="parent"><Icon name="sub" size={13} />{parent.title}</span>{/if}
       {#if kids.length}<span class="kids" title="Подзадачи"><Icon name="list" size={13} />{doneKids.length}/{kids.length}</span>{/if}
       {#if item.note.trim()}<span class="ico has-note" title="Есть описание"><Icon name="note" size={13} /></span>{/if}
+      {#each item.tags as t (t)}<span class="tag"><b>#</b>{t}</span>{/each}
       {#if showCat}<span class="cat" title={categoryName(m, item.category)}><span class="dot" style:--c={colorOf(m, item.category)}></span><span class="cat-name">{categoryName(m, item.category)}</span></span>{/if}
       {#if item.series && !isDetached(m, item)}<span class="ico"><Icon name="loop" size={13} stroke={2.2} /></span>{/if}
       {#if whenText}<span class="when" class:past={item.date < app.today}>{whenText}</span>{/if}
@@ -111,14 +112,14 @@
     align-items: center;
     gap: 10px;
     min-height: 44px;
-    padding: 0 8px 0 6px;
+    padding: 0 10px 0 12px;
     border-bottom: 1px solid var(--line);
   }
   .row.sub {
-    padding-left: 34px;
+    padding-left: 40px;
   }
   .row:hover {
-    background: var(--surface-2);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
   }
   /* In the margin left of the mark: tasks with and without sub-tasks keep their marks in one line. */
   .fold {
@@ -209,19 +210,40 @@
   .kids {
     font-variant-numeric: tabular-nums;
   }
-  .when {
-    color: var(--accent);
+  /* When and the deadline as small pills: blue ahead, grey behind, amber for a missed deadline. */
+  .when,
+  .deadline {
+    padding: 1px 7px;
+    border-radius: 6px;
     font-variant-numeric: tabular-nums;
+    font-weight: 550;
+  }
+  .when {
+    background: var(--accent-soft);
+    color: var(--accent);
   }
   .when.past,
   .done .when {
-    color: var(--text-3);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+    color: var(--text-2);
   }
   .deadline {
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     color: var(--text-2);
   }
   .deadline.late {
+    background: var(--warn-soft);
     color: var(--warn);
+  }
+  .tag {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text-2);
+  }
+  .tag b {
+    color: var(--text-3);
+    font-weight: 500;
   }
   .act {
     flex: none;
@@ -255,6 +277,7 @@
     .cat-name,
     .parent,
     .has-note,
+    .tag,
     .move {
       display: none;
     }

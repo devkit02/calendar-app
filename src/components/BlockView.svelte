@@ -199,8 +199,10 @@
     padding: 3px 4px 3px 7px;
     border-radius: 7px;
     overflow: hidden;
-    background: color-mix(in srgb, var(--c) 32%, var(--surface));
+    background: color-mix(in srgb, var(--c) 30%, var(--surface));
     border-left: 3px solid var(--c);
+    /* A thin rim in the block's colour keeps pale blocks apart from the white grid and from each other. */
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent), var(--cut, 0 0 #0000);
     color: var(--text);
     cursor: pointer;
     touch-action: pan-y;
@@ -254,16 +256,18 @@
   }
   /* A block lying on another is cut out of it by a thin line of the background. */
   .block.on-top {
-    box-shadow: 0 0 0 1.5px var(--bg);
+    --cut: 0 0 0 1.5px var(--canvas);
   }
-  /* Meetings of the work calendar can't be stretched; those I haven't accepted are outlined. */
+  /* Meetings of the work calendar can't be stretched; those I haven't accepted are hatched. */
   .block.work::after {
     display: none;
   }
   .block.tentative {
-    background: color-mix(in srgb, var(--c) 12%, var(--surface));
-    border: 1.5px dashed color-mix(in srgb, var(--c) 80%, var(--text));
-    border-left: 3px solid var(--c);
+    background: repeating-linear-gradient(
+      -45deg,
+      color-mix(in srgb, var(--c) 26%, var(--surface)) 0 5px,
+      color-mix(in srgb, var(--c) 9%, var(--surface)) 5px 10px
+    );
   }
   .block.from-prev {
     border-top-left-radius: 0;

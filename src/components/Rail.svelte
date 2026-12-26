@@ -31,7 +31,7 @@
     gap: 6px;
     /* Under the window's buttons when they are on the left (macOS). */
     padding: calc(12px + min(var(--wco-left), var(--wco-h))) 0 12px;
-    background: var(--surface-2);
+    background: var(--bg);
     border-right: 1px solid var(--line);
   }
   a {
@@ -43,11 +43,13 @@
     color: var(--text-2);
   }
   a:hover {
-    background: var(--surface-3);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
   }
+  /* The current screen: a white tile on the page colour. */
   a.on {
-    background: var(--accent-soft);
+    background: var(--surface);
     color: var(--accent);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--line);
   }
   .spacer {
     flex: 1;

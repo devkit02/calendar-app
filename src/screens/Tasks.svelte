@@ -56,7 +56,7 @@
     width: 264px;
     overflow-y: auto;
     padding: 18px 10px 24px;
-    background: var(--surface-2);
+    background: var(--bg);
     border-right: 1px solid var(--line);
   }
   .side-title {
@@ -69,6 +69,7 @@
     flex: 1;
     min-width: 0;
     overflow-y: auto;
+    background: var(--surface);
   }
   .phone {
     padding: 0 10px 24px;

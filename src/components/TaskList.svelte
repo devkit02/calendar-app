@@ -224,8 +224,8 @@
     align-items: center;
     gap: 6px;
     width: 100%;
-    margin-top: 14px;
-    padding: 6px 2px;
+    margin-top: 16px;
+    padding: 6px 2px 8px;
     color: var(--text);
     font-size: 14px;
     font-weight: 700;
@@ -250,8 +250,20 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
+  /* A section's rows on a white card with a thin rim, lines between them. */
   .rows {
-    border-top: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--raised);
+    box-shadow: 0 0 0 1px var(--line), 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+  .rows > :global(:first-child) {
+    border-top-left-radius: 12px;
+    border-top-right-radius: 12px;
+  }
+  .rows > :global(:last-child) {
+    border-bottom: none;
+    border-bottom-left-radius: 12px;
+    border-bottom-right-radius: 12px;
   }
   .srow {
     display: flex;
@@ -259,13 +271,13 @@
     gap: 10px;
     width: 100%;
     min-height: 44px;
-    padding: 0 8px;
+    padding: 0 12px;
     border-bottom: 1px solid var(--line);
     text-align: left;
     color: var(--text);
   }
   .srow:hover {
-    background: var(--surface-2);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
   }
   .srow :global(svg) {
     flex: none;

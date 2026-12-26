@@ -224,7 +224,7 @@
     right: 4px;
     padding: 0 3px;
     border-radius: 4px;
-    background: var(--bg);
+    background: var(--canvas);
     color: var(--now);
     font-weight: 700;
     font-size: 10.5px;
@@ -304,6 +304,10 @@
     touch-action: pan-y;
     /* Blocks stack inside the column by depth; the now line and the drag preview stay above them all. */
     isolation: isolate;
+  }
+  /* Today's column stands out a little from the others, as its heading does. */
+  .col.today {
+    background: var(--today-tint);
   }
   .col.armed {
     cursor: copy;

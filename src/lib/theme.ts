@@ -4,7 +4,7 @@
 export type Theme = 'system' | 'light' | 'dark';
 
 const KEY = 'calendar.theme';
-const BG = { light: '#f2f2f7', dark: '#000000' };
+const BG = { light: '#f6f5f2', dark: '#0d0d0c' };
 const media = matchMedia('(prefers-color-scheme: dark)');
 
 export function loadTheme(): Theme {

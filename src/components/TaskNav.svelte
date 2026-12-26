@@ -489,11 +489,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-top: 14px;
+    margin-top: 16px;
     padding: 4px 6px 4px 10px;
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: 11px;
     font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
   }
   .fold-head {
     display: flex;
@@ -537,10 +539,12 @@
     font-size: 15px;
   }
   .row:hover {
-    background: var(--surface-3);
+    background: color-mix(in srgb, var(--text) 5%, transparent);
   }
+  /* The open list: a white tile on the page colour. */
   .row.on {
-    background: var(--accent-soft);
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--line);
   }
   .row.on .name {
     font-weight: 650;

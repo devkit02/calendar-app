@@ -171,3 +171,14 @@ export function layout(spans: Span[], headerMin: number): Block[] {
   }
   return placed.map((p) => p.b);
 }
+
+/** Minutes of a date under blocks, by category. A minute under several blocks counts once, for the block drawn on
+ *  top: the one that starts later. */
+export function dayMix(m: Model, date: string): Map<string, number> {
+  const owner: (string | undefined)[] = new Array(1440);
+  const spans = dayEntries(m, date).blocks.slice().sort((a, b) => a.start - b.start || b.end - a.end);
+  for (const s of spans) for (let t = Math.max(0, s.start); t < Math.min(1440, s.end); t++) owner[t] = s.item.category;
+  const out = new Map<string, number>();
+  for (const c of owner) if (c !== undefined) out.set(c, (out.get(c) ?? 0) + 1);
+  return out;
+}
