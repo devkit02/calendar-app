@@ -1,7 +1,8 @@
 <script lang="ts">
   // The lists of the Tasks screen: on a computer a panel on the left, on the phone the screen itself.
-  // At the top the inbox and the lists by time; then the categories, their groups as folders, the archive folded;
-  // the tags in use, by name; the work calendar; at the bottom the repeats and what is done.
+  // At the top the inbox, «Купить» and what is overdue; then the categories, their groups as folders, the archive
+  // folded; the tags in use, by name; the work calendar; at the bottom the repeats and what is done. The categories and
+  // the tags fold away whole, by their heading: the categories are open at first, the tags folded.
   //
   // Categories and folders are put in order by dragging: with a mouse once it moves, with a finger after a hold.
   // A category dropped among the categories of a folder, or on the folder itself, goes into that group; dropped
@@ -11,7 +12,7 @@
   import { onMount } from 'svelte';
   import { flip, isOpen } from '../lib/folds.svelte';
   import { allTags, openCount, smartCount, SMART, type ListRef, type SmartId } from '../lib/lists';
-  import { categoryTree, INBOX, WORK_CALENDAR, type Category } from '../lib/model';
+  import { BUY, categoryTree, INBOX, WORK_CALENDAR, type Category } from '../lib/model';
   import type { Change } from '../lib/ops';
   import { app } from '../lib/store.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -20,13 +21,13 @@
   let { current }: { current: ListRef | null } = $props();
 
   const m = $derived(app.model);
-  const top: SmartId[] = ['inbox', 'today', 'week', 'review'];
   const bottom: SmartId[] = ['repeats', 'done'];
   const smartOf = (id: SmartId) => SMART.find((s) => s.id === id)!;
   const counts = $derived(Object.fromEntries(SMART.map((s) => [s.id, smartCount(m, s.id, app.today, app.now)])) as Record<SmartId, number>);
 
   const cats = $derived(m.categories.filter((c) => c.id !== INBOX && c.id !== WORK_CALENDAR));
-  const entries = $derived(categoryTree(cats.filter((c) => !c.archived)));
+  const buy = $derived(m.catById.get(BUY));
+  const entries = $derived(categoryTree(cats.filter((c) => !c.archived && c.id !== BUY)));
   const archived = $derived(cats.filter((c) => c.archived));
   const catCount = $derived(Object.fromEntries(cats.map((c) => [c.id, openCount(m, c.id, app.today)])));
 
@@ -302,15 +303,24 @@
   </a>
 {/snippet}
 
+{#snippet heading(label: string, key: string, byDefault: boolean)}
+  <button class="fold-head" onclick={() => flip(key)} aria-expanded={isOpen(key, byDefault)}>
+    <span class="chev" class:open={isOpen(key, byDefault)}><Icon name="right" size={11} stroke={2.6} /></span>{label}
+  </button>
+{/snippet}
+
 <nav class="nav" aria-label="Списки задач">
   <div class="group">
-    {#each top as id (id)}{@render smartRow(id)}{/each}
+    {@render smartRow('inbox')}
+    {#if buy && !buy.archived}{@render catRow(buy, false, false)}{/if}
+    {@render smartRow('review')}
   </div>
 
   <div class="head">
-    <span>Категории</span>
+    {@render heading('Категории', 'nav:cats', true)}
     <button class="add" aria-label="Новая категория" title="Новая категория" onclick={() => (ui.sheet = { kind: 'category', category: null })}><Icon name="plus" size={16} /></button>
   </div>
+  {#if isOpen('nav:cats', true)}
   <div class="group cats" class:moving={!!moving} bind:this={listEl}>
     {#each entries as e (keyOf(e))}
       {#if 'cat' in e}
@@ -347,6 +357,7 @@
       <div class="drop-line" class:nested={drop.nested} style:top="{drop.line}px"></div>
     {/if}
   </div>
+  {/if}
 
   {#if moving && pointer}
     <div class="ghost" class:touch={byFinger} style:left="{pointer.x}px" style:top="{pointer.y}px" use:toBody>
@@ -359,7 +370,8 @@
   {/if}
 
   {#if tags.length}
-    <div class="head"><span>Теги</span></div>
+    <div class="head">{@render heading('Теги', 'nav:tags', false)}</div>
+    {#if isOpen('nav:tags', false)}
     <div class="group">
       {#each tags as t (t.tag)}
         <a
@@ -373,6 +385,7 @@
         </a>
       {/each}
     </div>
+    {/if}
   {/if}
 
   {#if m.work.length}
@@ -481,6 +494,22 @@
     color: var(--text-3);
     font-size: 12.5px;
     font-weight: 650;
+  }
+  .fold-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: -4px;
+    padding: 2px 4px;
+    border-radius: 6px;
+    color: inherit;
+    font: inherit;
+  }
+  .fold-head:hover {
+    color: var(--text);
+  }
+  .fold-head .chev {
+    position: static;
   }
   .add {
     width: 26px;

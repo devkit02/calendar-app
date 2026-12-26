@@ -38,7 +38,7 @@
           run: () => {
             retag(orig, '');
             ui.close();
-            if (onPage()) router.back(ui.wide ? '#/cat?l=today' : '#/cats');
+            if (onPage()) router.back(ui.wide ? '#/cat?l=inbox' : '#/cats');
           },
         },
       ],

@@ -103,7 +103,7 @@
     {/key}
   {:else if sheet?.kind === 'new'}
     {#key sheet}
-      <ItemCard slot={sheet.slot} category={sheet.category} parent={sheet.parent} />
+      <ItemCard slot={sheet.slot} category={sheet.category} parent={sheet.parent} anchor={sheet.anchor} again={sheet.again} />
     {/key}
   {:else if sheet?.kind === 'category'}
     {#key sheet}

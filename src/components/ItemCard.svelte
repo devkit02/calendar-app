@@ -13,6 +13,9 @@
   // is behind the dots. On a computer the panels open over the card, next to what opened them, and a click elsewhere on
   // the card closes them; on the phone they open in the card's place. A click outside the card on another block opens
   // that one; on free time it only closes the card, also with a panel open.
+  //
+  // From a list's «+» (again) the card adds one task after another: Enter or the arrow saves the task and clears the
+  // card for the next one, keeping its category and tags; a tap outside saves what is typed and closes it.
 
   import { onDestroy, onMount, tick } from 'svelte';
   import {
@@ -47,7 +50,8 @@
     category,
     parent,
     anchor,
-  }: { item?: Item; slot?: Slot; category?: string; parent?: string; anchor?: Rect } = $props();
+    again = false,
+  }: { item?: Item; slot?: Slot; category?: string; parent?: string; anchor?: Rect; again?: boolean } = $props();
 
   const m = $derived(app.model);
   // svelte-ignore state_referenced_locally
@@ -180,6 +184,19 @@
     closed = true;
     ui.close();
     return true;
+  }
+
+  /** Enter in the title: from a list's «+» the task is saved and the card cleared for the next one; else save and close. */
+  function submit() {
+    if (!again || !d.title.trim()) {
+      finish();
+      return;
+    }
+    createFromDraft(d);
+    d = { ...structuredClone(initial), category: d.category, tags: [...d.tags] };
+    panel = null;
+    editingNote = true;
+    void tick().then(() => titleEl?.focus({ preventScroll: true }));
   }
 
   function choose(scope: 'one' | 'following') {
@@ -461,8 +478,8 @@
           bind:value={() => d.title, (v) => (d.title = v.replace(/[\r\n]+/g, ' '))}
           use:fitHeight={d.title}
           placeholder="Что сделать?"
-          enterkeyhint="done"
-          onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), finish())}></textarea>
+          enterkeyhint={again ? 'enter' : 'done'}
+          onkeydown={(e) => e.key === 'Enter' && !e.isComposing && (e.preventDefault(), submit())}></textarea>
         <button class="icon" title="Пункт чеклиста" aria-label="Пункт чеклиста" onclick={addCheck}><Icon name="list" size={18} /></button>
       </div>
     {/if}
@@ -546,6 +563,16 @@
           <button class="icon" class:on={panel === 'tags'} aria-label="Теги" title="Теги" onclick={(e) => open('tags', e)}><Icon name="tag" size={18} /></button>
           {#if !isNew}
             <button class="icon" class:on={panel === 'more'} aria-label="Ещё" title="Ещё" onclick={(e) => open('more', e)}><Icon name="more" size={20} /></button>
+          {/if}
+          {#if again}
+            <!-- Keeps the focus in the title: the keyboard stays up for the next task. -->
+            <button
+              class="send"
+              disabled={!d.title.trim()}
+              aria-label="Добавить"
+              title="Добавить (Enter)"
+              onpointerdown={(e) => e.preventDefault()}
+              onclick={submit}><Icon name="up" size={18} stroke={2.6} /></button>
           {/if}
         </div>
       {/if}
@@ -903,7 +930,22 @@
   }
   .foot-tools {
     display: flex;
+    align-items: center;
     gap: 2px;
+  }
+  .send {
+    width: 34px;
+    height: 34px;
+    margin-left: 6px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  .send:disabled {
+    background: var(--surface-3);
+    color: var(--text-3);
   }
   .tags {
     display: flex;

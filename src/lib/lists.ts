@@ -1,6 +1,6 @@
-// What the lists of the Tasks screen hold. Smart lists gather items from every category by time: today, the
-// next seven days, what is over and not sorted out yet, the repeats, what is done. A category's own list holds
-// what has no date, what is planned, its repeats and what is done. A tag's list holds what is not done yet, its
+// What the lists of the Tasks screen hold. Smart lists gather items from every category: what is overdue (over
+// and not marked), the repeats, what is done. A category's own list holds what is overdue, its open tasks in one list
+// (without a date first, then by date), its repeats and what is done. A tag's list holds what is not done yet, its
 // repeats and what is done by month, with what the tag took: hours, days, hours by category.
 
 import { blockMinutes, hasEnded } from './actions';
@@ -9,16 +9,14 @@ import { INBOX, WORK_CALENDAR, type Item, type Model, type Series } from './mode
 import { addDays, fmtHours, fmtMonthYear } from './time';
 import type { IconName } from '../components/Icon.svelte';
 
-export type SmartId = 'inbox' | 'today' | 'week' | 'review' | 'repeats' | 'done';
+export type SmartId = 'inbox' | 'review' | 'repeats' | 'done';
 
 /** A list on the screen: a smart one, a category or a tag. */
 export type ListRef = { smart: SmartId } | { cat: string } | { tag: string };
 
 export const SMART: { id: SmartId; name: string; icon: IconName }[] = [
   { id: 'inbox', name: 'Инбокс', icon: 'inbox' },
-  { id: 'today', name: 'Сегодня', icon: 'sun' },
-  { id: 'week', name: '7 дней', icon: 'week' },
-  { id: 'review', name: 'Разобрать', icon: 'history' },
+  { id: 'review', name: 'Просрочено', icon: 'history' },
   { id: 'repeats', name: 'Повторы', icon: 'repeat' },
   { id: 'done', name: 'Сделано', icon: 'done' },
 ];
@@ -34,7 +32,7 @@ export interface Section {
   folded?: boolean;
   /** The repeats of the list, instead of items. */
   series?: Series[];
-  /** The day of a section of the seven days or of «Разобрать». */
+  /** The day of a section of «Просрочено» or «Сделано». */
   date?: string;
 }
 
@@ -44,12 +42,6 @@ const byWhenDesc = (a: Item, b: Item) => (b.date + b.start).localeCompare(a.date
 
 /** The last day of an item: an all-day item can last several. */
 const lastDay = (i: Item) => (i.days > 1 ? addDays(i.date, i.days - 1) : i.date);
-
-/** A day as a list: all-day items first, then the blocks by time. Not the tails of yesterday's blocks. */
-export function dayItems(m: Model, date: string): Item[] {
-  const e = dayEntries(m, date);
-  return [...e.allDay.slice().sort(byTime), ...e.blocks.filter((b) => !b.fromPrev).map((b) => b.item).sort(byTime)];
-}
 
 /** Over and not marked: blocks whose time has ended, all-day tasks whose last day has passed, deadlines missed.
  *  Not meetings of the work calendar, not all-day occurrences of repeats (birthdays). By day, the latest first. */
@@ -84,11 +76,6 @@ export function reviewCount(m: Model, today: string, now: number): number {
   return reviewDays(m, today, now).reduce((n, d) => n + d.items.length, 0);
 }
 
-/** Items with a deadline on the day that are not on the day themselves. */
-function dueOn(m: Model, date: string, shown: Item[]): Item[] {
-  return [...m.undated, ...m.dated].filter((i) => i.deadline === date && i.status === '' && !shown.includes(i));
-}
-
 /** Repeats still going, or ones ended in the last month. */
 function activeSeries(m: Model, today: string, category?: string): Series[] {
   return m.series
@@ -106,21 +93,6 @@ export function sections(m: Model, list: ListRef, today: string, now: number): S
   switch (list.smart) {
     case 'inbox':
       return categorySections(m, INBOX, today, now);
-    case 'today': {
-      const all = dayItems(m, today);
-      const due = dueOn(m, today, all);
-      return [
-        { key: 'due', title: 'Срок сегодня', items: due },
-        { key: 'open', title: '', items: all.filter((i) => i.status === '') },
-        { key: 'done', title: 'Сделано', items: all.filter((i) => i.status === 'done'), folded: true },
-      ];
-    }
-    case 'week':
-      return Array.from({ length: 7 }, (_, n) => {
-        const date = addDays(today, n);
-        const all = dayItems(m, date);
-        return { key: date, title: '', date, items: [...dueOn(m, date, all), ...all.filter((i) => i.status === '')] };
-      });
     case 'review':
       return reviewDays(m, today, now).map((d) => ({ key: d.date, title: '', date: d.date, items: d.items }));
     case 'repeats': {
@@ -151,14 +123,11 @@ function categorySections(m: Model, id: string, today: string, now: number): Sec
     ];
   }
   const review = reviewDays(m, today, now, id).flatMap((d) => d.items);
+  // One list: what has no date, then what is planned by date; each row shows its date.
+  const planned = m.dated.filter((i) => i.category === id && i.status === '' && !i.series && lastDay(i) >= today && !review.includes(i));
   return [
-    { key: 'review', title: 'Не разобрано', items: review },
-    { key: 'undated', title: 'Без даты', items: m.undated.filter((i) => i.category === id && i.status === '') },
-    {
-      key: 'planned',
-      title: 'Запланировано',
-      items: m.dated.filter((i) => i.category === id && i.status === '' && !i.series && lastDay(i) >= today && !review.includes(i)).sort(byWhen),
-    },
+    { key: 'review', title: 'Просрочено', items: review },
+    { key: 'open', title: '', items: [...m.undated.filter((i) => i.category === id && i.status === ''), ...planned.sort(byWhen)] },
     { key: 'repeats', title: 'Повторы', items: [], series: activeSeries(m, today, id) },
     { key: 'done', title: 'Сделано', items: doneItems(m, id), folded: true },
   ];
@@ -175,14 +144,7 @@ export function openCount(m: Model, id: string, today: string): number {
 export function smartCount(m: Model, id: SmartId, today: string, now: number): number {
   switch (id) {
     case 'inbox':
-      return m.undated.filter((i) => i.category === INBOX && i.status === '').length;
-    case 'today':
-      return dayItems(m, today).filter((i) => i.status === '').length;
-    case 'week': {
-      let n = 0;
-      for (let d = 0; d < 7; d++) n += dayItems(m, addDays(today, d)).filter((i) => i.status === '').length;
-      return n;
-    }
+      return openCount(m, INBOX, today);
     case 'review':
       return reviewCount(m, today, now);
     case 'repeats':

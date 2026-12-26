@@ -13,6 +13,8 @@ export const SERIES_PATH = 'series.csv';
 export const UNDATED_PATH = 'items/undated.csv';
 export const INBOX = 'inbox';
 export const WORK_CALENDAR = 'work-calendar';
+/** «Купить»: stands under the inbox in the Tasks lists. */
+export const BUY = 'buy';
 
 export const ITEM_COLUMNS = [
   'id', 'date', 'start', 'end', 'days', 'tz', 'title', 'category', 'tags', 'status', 'at', 'deadline', 'remind', 'parent', 'series', 'occurrence', 'note',

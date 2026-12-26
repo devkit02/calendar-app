@@ -1,7 +1,7 @@
 <script lang="ts">
   // A task in a list: the mark, the title, and on the right what matters about it — sub-tasks done, the category,
   // the repeat sign, when, the deadline. A task with sub-tasks folds them in and out with the arrow.
-  // A tap opens its card, a right click its menu. In «Разобрать» two buttons sort it out at once: it didn't happen,
+  // A tap opens its card, a right click its menu. In «Просрочено» two buttons sort it out at once: it didn't happen,
   // or put it elsewhere.
 
   import { isDetached, setStatus } from '../lib/actions';

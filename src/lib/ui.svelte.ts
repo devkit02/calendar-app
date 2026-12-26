@@ -39,8 +39,9 @@ export interface Toast {
 export type SheetState =
   /** An item in its card, beside what was tapped (anchor). A meeting of the work calendar is only shown. */
   | { kind: 'item'; item: Item; anchor?: Rect }
-  /** A new item at a slot: its card stands beside the new block. */
-  | { kind: 'new'; slot: Slot; category?: string; parent?: string }
+  /** A new item at a slot: its card stands beside the new block. From a list's «+» (again): beside the button, and
+   * Enter saves the item and clears the card for the next one. */
+  | { kind: 'new'; slot: Slot; category?: string; parent?: string; anchor?: Rect; again?: boolean }
   | { kind: 'category'; category: Category | null }
   /** A tag: rename it or take it off everything. */
   | { kind: 'tag'; tag: string };
@@ -99,6 +100,13 @@ class UI {
   openNew(slot: Slot, category?: string, parent?: string): void {
     primeKeyboard();
     this.sheet = { kind: 'new', slot, category, parent };
+  }
+
+  /** A new item without a date in a list, from its «+». Call in the tap itself, as openNew. */
+  compose(category: string, from: Element): void {
+    primeKeyboard();
+    const r = from.getBoundingClientRect();
+    this.sheet = { kind: 'new', slot: { date: '', start: '', end: '' }, category, anchor: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, again: true };
   }
 
   close(): void {

@@ -1,15 +1,17 @@
 <script lang="ts">
-  // One list of the Tasks screen: a smart one, a category or a tag. At the top a field adds a task to it, or for a tag
-  // what the tag took; below, its sections. A task with sub-tasks shows them under it in a category's list; smart lists show each task on its own.
+  // One list of the Tasks screen: a smart one, a category or a tag. For a tag, at the top what the tag took; below, the
+  // sections. The round «+» adds a task to the inbox or the category. A task with sub-tasks shows them under it in a
+  // category's list; smart lists show each task on its own.
 
-  import { addToList, blockMinutes } from '../lib/actions';
+  import { blockMinutes } from '../lib/actions';
   import { flip, isOpen } from '../lib/folds.svelte';
-  import { reviewDays, sections, SMART, type ListRef, type Section } from '../lib/lists';
+  import { sections, SMART, type ListRef, type Section } from '../lib/lists';
   import { categoryName, INBOX, virtualItem, WORK_CALENDAR, type Series } from '../lib/model';
   import { describeRule, occursOn } from '../lib/rrule';
   import { app } from '../lib/store.svelte';
   import { addDays, fmtDuration, fmtRelDay, fmtShort, isoWeek, mondayOf } from '../lib/time';
   import { ui } from '../lib/ui.svelte';
+  import AddFab from './AddFab.svelte';
   import Header from './Header.svelte';
   import Icon, { type IconName } from './Icon.svelte';
   import TagSummary from './TagSummary.svelte';
@@ -30,29 +32,12 @@
   const shown = $derived(all.filter((s) => s.items.length || s.series?.length));
   const listKey = $derived(smart ?? (tag ? `tag:${tag}` : `cat:${catId}`));
   /** Smart lists of days: the time is in the section, the category beside each task. */
-  const byDay = $derived(smart === 'today' || smart === 'week' || smart === 'review' || smart === 'done');
+  const byDay = $derived(smart === 'review' || smart === 'done');
   const nest = $derived(!!catId);
   // Sub-tasks shown under their task are not shown again on their own.
   const listed = $derived(new Set(all.flatMap((s) => s.items.map((i) => i.id)).filter(Boolean)));
-  /** In «Сегодня»: how many of the past days are still to sort out. */
-  const pastToReview = $derived(
-    smart === 'today' ? reviewDays(m, app.today, app.now).reduce((n, d) => n + (d.date < app.today ? d.items.length : 0), 0) : 0,
-  );
 
-  let draft = $state('');
   let limit = $state(30);
-  const canAdd = $derived(!work && (catId !== null || smart === 'today' || smart === 'week'));
-  const placeholder = $derived(
-    smart === 'today' || smart === 'week' ? 'Добавить задачу на сегодня' : catId === INBOX ? 'Добавить в инбокс' : `Добавить задачу в «${title}»`,
-  );
-
-  function add(e: SubmitEvent) {
-    e.preventDefault();
-    if (!draft.trim()) return;
-    if (catId) addToList(draft, catId);
-    else addToList(draft, INBOX, '', app.today);
-    draft = '';
-  }
 
   // Hours done in the category this week and over 30 days: how much time it takes.
   const hours = $derived.by(() => {
@@ -95,16 +80,14 @@
 
   const empty: { icon: IconName; text: string; sub: string } = $derived(
     smart === 'review'
-      ? { icon: 'done', text: 'Всё разобрано', sub: 'Прошедшие записи отмечены, перенесены или убраны.' }
-      : smart === 'today'
-        ? { icon: 'sun', text: 'На сегодня ничего', sub: '' }
-        : smart === 'done'
-          ? { icon: 'done', text: 'Пока ничего не отмечено', sub: '' }
-          : catId === INBOX
-            ? { icon: 'inbox', text: 'Инбокс пуст', sub: 'Сюда попадает всё, что записано на бегу.' }
-            : tag
-              ? { icon: 'tag', text: 'Записей с тегом нет', sub: 'Тег ставится в карточке записи или в меню по правому клику.' }
-              : { icon: 'checkbox', text: 'Задач нет', sub: '' },
+      ? { icon: 'done', text: 'Ничего не просрочено', sub: 'Прошедшие записи отмечены, перенесены или убраны.' }
+      : smart === 'done'
+        ? { icon: 'done', text: 'Пока ничего не отмечено', sub: '' }
+        : catId === INBOX
+          ? { icon: 'inbox', text: 'Инбокс пуст', sub: 'Сюда попадает всё, что записано на бегу.' }
+          : tag
+            ? { icon: 'tag', text: 'Записей с тегом нет', sub: 'Тег ставится в карточке записи или в меню по правому клику.' }
+            : { icon: 'checkbox', text: 'Задач нет', sub: '' },
   );
 </script>
 
@@ -137,22 +120,7 @@
 
   {#if tag}<TagSummary {tag} />{/if}
 
-  {#if canAdd}
-    <form class="add" onsubmit={add}>
-      <Icon name="plus" size={18} />
-      <input bind:value={draft} {placeholder} enterkeyhint="done" />
-    </form>
-  {/if}
-
-  {#if smart === 'today' && pastToReview > 0}
-    <a class="review-link" href="#/cat?l=review">
-      <Icon name="history" size={17} />
-      <span>Не разобрано за прошлые дни: {pastToReview}</span>
-      <Icon name="right" size={16} />
-    </a>
-  {/if}
-
-  {#each shown as s (s.key)}
+  {#each shown as s, n (s.key)}
     {@const titled = !!sectionTitle(s)}
     {@const foldKey = titled && !s.date ? sectionKey(s) : ''}
     {@const isOpenNow = foldKey ? isOpen(foldKey, !s.folded) : true}
@@ -164,7 +132,7 @@
       </button>
     {/if}
     {#if isOpenNow}
-      <div class="rows" role="list">
+      <div class="rows" class:apart={!titled && n > 0} role="list">
         {#if s.series}
           {#each s.series as r (r.id)}
             <button class="srow" onclick={(e) => openNext(r, e.currentTarget)}>
@@ -197,6 +165,8 @@
     </div>
   {/each}
 </div>
+
+{#if catId && !work}<AddFab category={catId} label={catId === INBOX ? 'Добавить в инбокс' : `Добавить в «${title}»`} />{/if}
 
 <style>
   .toolbar {
@@ -246,45 +216,8 @@
     max-width: 760px;
     padding: 0 24px 32px;
   }
-  .add {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 42px;
-    margin-bottom: 8px;
-    padding: 0 12px;
-    border-radius: 10px;
-    background: var(--surface-2);
-    color: var(--text-3);
-  }
-  .add input {
-    flex: 1;
-    min-width: 0;
-    border: none;
-    outline: none;
-    background: none;
-    color: var(--text);
-    font: inherit;
-    font-size: 15px;
-  }
-  .add:focus-within {
-    box-shadow: 0 0 0 2px var(--accent-soft);
-  }
-  .review-link {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    margin: 4px 0 8px;
-    padding: 10px 12px;
-    border-radius: 10px;
-    background: var(--warn-soft);
-    color: var(--warn);
-    font-size: 14.5px;
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .review-link span {
-    flex: 1;
+  .rows.apart {
+    margin-top: 18px;
   }
   .sec {
     display: flex;
