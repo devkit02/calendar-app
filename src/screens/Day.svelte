@@ -78,8 +78,8 @@
 
   function move(e: TouchEvent) {
     if (!target) return;
-    // A block is being dragged: the swipe is off.
-    if (drag.active) {
+    // A block is being dragged, or a finger is on a selected block or its knob: the swipe is off.
+    if (drag.active || drag.held) {
       target = null;
       dayDx = weekDx = 0;
       return;

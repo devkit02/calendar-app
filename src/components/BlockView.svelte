@@ -1,7 +1,8 @@
 <script lang="ts">
   // One block on the time scale. The circle before the title marks it done, and a done block fades; an occurrence of a
-  // repeat that hasn't begun shows the repeat sign instead. A tap opens the block; dragging moves it, dragging its top or
-  // bottom edge stretches it; a right click opens its menu. A meeting of the work calendar has no circle and fades by
+  // repeat that hasn't begun shows the repeat sign instead. A tap opens the block; dragging moves it, with a mouse
+  // dragging its top or bottom edge stretches it; a right click opens its menu. A finger holds the block to select it
+  // and stretches it by the two knobs of the selected block (see drag.svelte.ts). A meeting of the work calendar has no circle and fades by
   // itself once it is over. Where blocks overlap, the place comes from layout in day.ts. Text that doesn't fit is cut
   // off without an ellipsis: the dots would take the room of letters. The exact moment inside the block (at: the
   // doctor at 10:00 in a block with the road there) is a line across it at that time, with the time at its right end.
@@ -81,7 +82,9 @@
     return at === undefined ? null : scale.y(at) - top;
   });
   const dragged = $derived(!!drag.active?.item && itemKey(drag.active.item) === itemKey(item));
-  const z = $derived(2 + block.depth * 10 + block.slot);
+  const selected = $derived(drag.selected === itemKey(item) && !item.work && !tiny);
+  // The selected block lies over the others, its knobs over it.
+  const z = $derived(selected ? 250 : 2 + block.depth * 10 + block.slot);
   /** The height drawn: a gap of 2 px to the next block, of 1 px under a short one. */
   const drawn = $derived(height - (compact ? 1 : 2));
   // On a computer the edges also reach a few px past the block, where the column is empty: a block of a quarter of an
@@ -97,10 +100,11 @@
       return;
     }
     const r = el.getBoundingClientRect();
-    const zone = e.pointerType === 'mouse' ? edgeOf(7, 6) : edgeOf(14, 12);
-    const bottom = force ? force === 'resize' : e.clientY > r.bottom - zone;
+    // A finger moves the block from anywhere on it: it stretches by the knobs.
+    const zone = e.pointerType === 'mouse' ? edgeOf(7, 6) : 0;
+    const bottom = force ? force === 'resize' : zone > 0 && e.clientY > r.bottom - zone;
     // Not the top of the tail of yesterday's block: its start is yesterday.
-    const top = force ? force === 'resize-start' : !bottom && !block.fromPrev && e.clientY < r.top + zone;
+    const top = force ? force === 'resize-start' : zone > 0 && !bottom && !block.fromPrev && e.clientY < r.top + zone;
     // The whole block in the minutes of this column: a block past midnight ends after 1440 here, and its tail on
     // the next day begins before 0. So stretching one piece keeps the other.
     const len = item.end ? blockMinutes(item.start, item.end) : 0;
@@ -112,12 +116,16 @@
       start,
       end: start + len,
       scroller,
-      onTap: () => el && ui.openItem(item, el),
+      immediate: selected,
+      onTap: () => {
+        drag.selected = null;
+        if (el) ui.openItem(item, el);
+      },
     });
   }
 
-  /** The strip at the top and at the bottom that stretches the block, px. A short block keeps a middle to move it
-   *  by: 6 px for the mouse, 12 for a finger. */
+  /** The strip at the top and at the bottom that stretches the block with a mouse, px. A short block keeps a middle
+   *  to move it by. */
   function edgeOf(px: number, middle: number): number {
     return Math.max(2, Math.min(px, (height - middle) / 2));
   }
@@ -145,6 +153,8 @@
   class:compact
   class:tiny
   class:dragged
+  class:selected
+  data-sel={selected || undefined}
   class:lead={repeat || !item.work}
   class:on-top={onTop}
   class:from-prev={block.fromPrev}
@@ -183,6 +193,20 @@
     <span class="at" style:top="{atY}px" title="Точно в {item.at}">{#if !compact}<span class="at-time">{item.at}</span>{/if}</span>
   {/if}
 </div>
+{#if selected}
+  <!-- The knobs of the selected block: on the top edge at the left, on the bottom edge at the right. The top of the
+       tail of yesterday's block and the bottom of a block going on past midnight are not its start and end. While it
+       is dragged they are hidden, not taken out: touch events keep going to the element the finger went down on, and
+       from one out of the page they would no longer reach the listener that stops the page scrolling. -->
+  <div class="knobs" class:hide={dragged} data-sel style:--c={tint} style:top="{top}px" style:height="{drawn}px" style:left style:width>
+    {#if !block.fromPrev}
+      <div class="knob start" role="presentation" aria-label="Растянуть вверх" onpointerdown={(e) => down(e, 'resize-start')}></div>
+    {/if}
+    {#if !block.toNext}
+      <div class="knob end" role="presentation" aria-label="Растянуть вниз" onpointerdown={(e) => down(e, 'resize')}></div>
+    {/if}
+  </div>
+{/if}
 {#if grips}
   {#if !block.fromPrev}
     <div class="grip" role="presentation" style:top="{top - GRIP_OUT}px" style:height="{GRIP_OUT}px" style:left style:width
@@ -279,6 +303,54 @@
   }
   .block.dragged {
     opacity: 0.35;
+  }
+  /* Selected by a finger: lifted, and the finger moves it at once instead of scrolling. */
+  .block.selected {
+    touch-action: none;
+    box-shadow:
+      inset 0 0 0 1.5px var(--c),
+      0 6px 18px rgba(0, 0, 0, 0.18);
+  }
+  .knobs {
+    position: absolute;
+    z-index: 260;
+    pointer-events: none;
+  }
+  .knobs.hide {
+    visibility: hidden;
+  }
+  .knob {
+    position: absolute;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 2.5px solid var(--c);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    pointer-events: auto;
+    touch-action: none;
+  }
+  /* The finger's target is much larger than the knob. */
+  .knob::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    border-radius: 50%;
+  }
+  /* Clear of the circle before the title, which the finger's target would cover. */
+  .knob.start {
+    left: 44px;
+    top: 0;
+    transform: translate(-50%, -50%);
+  }
+  .knob.end {
+    right: 14px;
+    bottom: 0;
+    transform: translate(50%, 50%);
   }
   :global(html.dragging) .block {
     pointer-events: none;

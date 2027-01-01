@@ -5,6 +5,11 @@
 // With a finger a drag starts after holding still for a moment, so that a plain swipe still scrolls;
 // while dragging, the page doesn't scroll (touchmove is cancelled).
 //
+// A finger stretches a block by knobs, not by its edges: a short block has no edge to hit. Holding a block selects it
+// (as in the iPhone's Calendar): a knob on its top edge at the left, one on its bottom edge at the right. The block
+// and its knobs then move at once, without a hold: the body moves it, a knob stretches it. It stays selected after
+// a drop; a press anywhere else only takes the selection away, and its tap does nothing.
+//
 // Where the pointer is comes from the elements under it: a day column carries data-day, an all-day cell
 // data-allday, a list data-list. The minute is the pointer's height within the column, on the column's scale
 // (data-ppm, scale.ts): hidden hours are thin bands.
@@ -15,7 +20,7 @@
 // always on the block's own day, its end after 1440 when it goes past midnight.
 
 import { moveItem } from './actions';
-import type { Item } from './model';
+import { itemKey, type Item } from './model';
 import { NEW_MIN } from './day';
 import { ui } from './ui.svelte';
 import { askMove } from './menu';
@@ -43,6 +48,8 @@ export interface PressSpec {
   onTap?: () => void;
   /** What scrolls under the drag: an element, or the page when absent. */
   scroller?: HTMLElement | null;
+  /** A finger drags at once, without the hold: a selected block and its knobs. */
+  immediate?: boolean;
 }
 
 const SNAP = 15;
@@ -89,6 +96,12 @@ class Drag {
   overList = $state(false);
   /** Where the pointer is: a label follows it while the drag is over no day. */
   pointer = $state<{ x: number; y: number } | null>(null);
+  /** The block selected by a finger's hold, by itemKey: it shows the knobs that stretch it. */
+  selected = $state<string | null>(null);
+  /** A finger is on a selected block or a knob: the page doesn't scroll under it. */
+  held = false;
+  /** The press that is starting took the selection away: its tap does nothing. */
+  private dismissed = false;
 
   private spec: PressSpec | null = null;
   private id = -1;
@@ -102,10 +115,21 @@ class Drag {
   private holdTimer: ReturnType<typeof setTimeout> | undefined;
   private raf = 0;
 
+  /** Every press, before the elements get it: one outside the selected block and its knobs takes the selection away. */
+  pressAnywhere(e: PointerEvent): void {
+    this.dismissed = false;
+    if (this.selected && !(e.target as Element | null)?.closest?.('[data-sel]')) {
+      this.selected = null;
+      this.dismissed = true;
+    }
+  }
+
   press(e: PointerEvent, spec: PressSpec): void {
     if (e.button !== 0) return;
     // A press whose release never came (the browser took the gesture): forget it.
     if (this.spec) this.end();
+    if (this.dismissed) spec = { ...spec, onTap: undefined };
+    this.dismissed = false;
     this.spec = spec;
     this.id = e.pointerId;
     this.touch = e.pointerType !== 'mouse';
@@ -119,8 +143,10 @@ class Drag {
     window.addEventListener('pointerup', this.onUp);
     window.addEventListener('pointercancel', this.onCancel);
     window.addEventListener('keydown', this.onKey);
+    this.held = this.touch && !!spec.immediate;
     // A finger drags after a hold; drawing a new block with a finger is a tap instead.
-    if (this.touch && spec.mode !== 'create' && !this.tapOnly()) this.holdTimer = setTimeout(() => this.start(), HOLD_MS);
+    if (this.touch && !spec.immediate && spec.mode !== 'create' && !this.tapOnly())
+      this.holdTimer = setTimeout(() => this.start(), HOLD_MS);
   }
 
   /** A press on what can't be moved (a meeting of the work calendar, the tail of yesterday's block) is only a tap. */
@@ -133,7 +159,9 @@ class Drag {
     if (!s) return;
     this.active = { mode: s.mode, item: s.item };
     document.documentElement.classList.add('dragging');
-    navigator.vibrate?.(8);
+    // The hold selects the block: the knobs are there once it is dropped, or at once if the finger lets go.
+    if (this.touch && !s.immediate && s.mode === 'move' && s.item) this.selected = itemKey(s.item);
+    if (!s.immediate) navigator.vibrate?.(8);
     this.update();
     this.raf = requestAnimationFrame(this.edgeScroll);
   }
@@ -144,7 +172,7 @@ class Drag {
     this.y = e.clientY;
     const dist = Math.hypot(this.x - this.x0, this.y - this.y0);
     if (!this.active) {
-      if (this.touch) {
+      if (this.touch && !this.spec?.immediate) {
         // Moving before the hold: the finger scrolls.
         if (dist > HOLD_SLOP) this.end();
       } else if (dist > 4) {
@@ -279,6 +307,7 @@ class Drag {
     document.documentElement.classList.remove('dragging');
     this.spec = null;
     this.id = -1;
+    this.held = false;
     this.active = null;
     this.preview = null;
     this.overList = false;
@@ -294,7 +323,9 @@ export const drag = new Drag();
 window.addEventListener(
   'touchmove',
   (e) => {
-    if (drag.active && e.cancelable) e.preventDefault();
+    if ((drag.active || drag.held) && e.cancelable) e.preventDefault();
   },
   { passive: false },
 );
+
+window.addEventListener('pointerdown', (e) => drag.pressAnywhere(e), true);
