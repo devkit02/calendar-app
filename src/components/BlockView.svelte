@@ -341,11 +341,15 @@
     margin: -22px 0 0 -22px;
     border-radius: 50%;
   }
-  /* Clear of the circle before the title, which the finger's target would cover. */
+  /* As far in from the left as the bottom knob from the right. The circle before the title is just under it: this
+     knob's target reaches up over the edge, not down over the circle. */
   .knob.start {
-    left: 44px;
+    left: 14px;
     top: 0;
     transform: translate(-50%, -50%);
+  }
+  .knob.start::before {
+    margin-top: -41px;
   }
   .knob.end {
     right: 14px;
