@@ -351,13 +351,14 @@
     // A press outside the card only closes it (or, while the card asks about the series, does nothing): whatever is
     // under it — another block, a task's circle, free time, a button — gets neither the press nor its click. On the
     // phone that is the shade over the page; taking it away on the press would let the click through to what was under
-    // it. A press on the card outside its panel closes the panel.
+    // it. The toast and the update prompt lie over the shade and stay usable. On a computer a press on the card outside
+    // its panel closes the panel; on the phone the panel is in the card's place and a press in it is for it.
     const down = (e: PointerEvent) => {
       if (closed) return;
       const t = e.target as HTMLElement;
-      if (popEl?.contains(t) || t.closest('[aria-modal="true"]')) return;
+      if (popEl?.contains(t) || t.closest('[aria-modal="true"], .toast, .update')) return;
       if (card?.contains(t)) {
-        if (panel && !trigger?.contains(t)) panel = null;
+        if (ui.wide && panel && !trigger?.contains(t)) panel = null;
         return;
       }
       e.preventDefault();
