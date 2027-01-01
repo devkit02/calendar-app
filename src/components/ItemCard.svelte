@@ -11,8 +11,8 @@
   // The header shows when the item is; a tap opens the panel with the date, time, repeat and deadline (WhenPanel). The
   // category is picked from its folders (CategoryList), tags from theirs (the tag button, or a tap on a tag), the rest
   // is behind the dots. On a computer the panels open over the card, next to what opened them, and a click elsewhere on
-  // the card closes them; on the phone they open in the card's place. A click outside the card on another block opens
-  // that one; on free time it only closes the card, also with a panel open.
+  // the card closes them; on the phone they open in the card's place. A press anywhere outside the card only saves and
+  // closes it, also with a panel open: it doesn't open another item, mark a circle done or make a new block.
   //
   // From a list's «+» (again) the card adds one task after another: Enter or the arrow saves the task and clears the
   // card for the next one, keeping its category and tags; a tap outside saves what is typed and closes it.
@@ -38,7 +38,7 @@
   import { remindSummary } from '../lib/remind';
   import { app } from '../lib/store.svelte';
   import { addDays, deviceTz, fmtRelDay, fmtShort } from '../lib/time';
-  import { ui, type Rect } from '../lib/ui.svelte';
+  import { swallowClick, ui, type Rect } from '../lib/ui.svelte';
   import CategoryList from './CategoryList.svelte';
   import Icon from './Icon.svelte';
   import TagPicker from './TagPicker.svelte';
@@ -348,21 +348,22 @@
       else if (asking) asking = false;
       else finish();
     };
-    // On a computer a click outside closes the card and goes on: a click on another block opens it.
-    // A click on free time only closes the card; one while the card asks about the series doesn't go anywhere.
-    // A click on the card outside its panel closes the panel; a click outside both closes the card too.
+    // A press outside the card only closes it (or, while the card asks about the series, does nothing): whatever is
+    // under it — another block, a task's circle, free time, a button — gets neither the press nor its click. On the
+    // phone that is the shade over the page; taking it away on the press would let the click through to what was under
+    // it. A press on the card outside its panel closes the panel.
     const down = (e: PointerEvent) => {
-      if (!ui.wide || closed) return;
+      if (closed) return;
       const t = e.target as HTMLElement;
       if (popEl?.contains(t) || t.closest('[aria-modal="true"]')) return;
       if (card?.contains(t)) {
         if (panel && !trigger?.contains(t)) panel = null;
         return;
       }
-      if (!finish() || t.classList.contains('col') || (t.closest('[data-allday]') && !t.closest('.chip'))) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
+      e.preventDefault();
+      e.stopPropagation();
+      swallowClick();
+      finish();
     };
     // Leaving the app saves the card and closes it: nothing is lost if the app is closed with the card open.
     const away = () => document.visibilityState === 'hidden' && !asking && finish();
@@ -423,7 +424,7 @@
   {#if panel === 'time'}<WhenPanel bind:d {base} {series} />{:else if panel === 'category'}{@render categoryPanel()}{:else if panel === 'tags'}<TagPicker selected={d.tags} onchange={(t) => (d.tags = t)} />{:else if panel === 'more'}{@render morePanel()}{:else if panel === 'parent'}{@render parentPanel()}{/if}
 {/snippet}
 
-{#if !ui.wide}<div class="overlay" role="presentation" onpointerdown={() => finish()}></div>{/if}
+{#if !ui.wide}<div class="overlay" role="presentation"></div>{/if}
 
 <div
   class="item-card"

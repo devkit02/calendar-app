@@ -137,3 +137,22 @@ class UI {
 }
 
 export const ui = new UI();
+
+/** A press that only closed a card: the click and the right click it is about to make do nothing. The next press
+ *  ends this, in case the press became a scroll and made no click. */
+export function swallowClick(): void {
+  const stop = (e: Event) => {
+    e.preventDefault();
+    e.stopPropagation();
+    done();
+  };
+  const done = () => {
+    window.removeEventListener('click', stop, true);
+    window.removeEventListener('contextmenu', stop, true);
+    window.removeEventListener('pointerdown', done, true);
+  };
+  window.addEventListener('click', stop, true);
+  window.addEventListener('contextmenu', stop, true);
+  // Added while the press that calls this is being dispatched on the window: it doesn't run for that press.
+  window.addEventListener('pointerdown', done, true);
+}
